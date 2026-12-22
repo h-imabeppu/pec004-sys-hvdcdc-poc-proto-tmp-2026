@@ -1124,6 +1124,8 @@ void all_reset(void)  //完全リセット用（現在未使用）
     @param[in]  lu16_dab DABの添字（0～2）。
     @par        Refer
                 - epsSyncStartup、epsActiveMask、dabPwmBaseList
+    @par        Modify
+                - start_flag
     @return     trueは解除完了。falseは対象外、停止中、またはトリップ要因あり。
 *****************************************************************************************************/
 bool DCC_EpsReleaseStartPhase(uint16_t lu16_dab)
@@ -1132,6 +1134,7 @@ bool DCC_EpsReleaseStartPhase(uint16_t lu16_dab)
         || (epsActiveMask != 0U && (epsActiveMask & (1U << lu16_dab)) == 0U)
         || Dcc_EpsStopRequested())
     {
+        start_flag = 0U;
         return false;
     }
     /* 4つのPWMすべてで保護要因を確認してから解除を開始する。 */
@@ -1141,6 +1144,7 @@ bool DCC_EpsReleaseStartPhase(uint16_t lu16_dab)
         if ((EPWM_getOneShotTripZoneFlagStatus(lu32_base)
              & (EPWM_TZ_OST_FLAG_DCAEVT1 | EPWM_TZ_OST_FLAG_DCBEVT1)) != 0U)
         {
+            start_flag = 0U;
             return false;
         }
     }
@@ -1148,6 +1152,7 @@ bool DCC_EpsReleaseStartPhase(uint16_t lu16_dab)
     {
         if (Dcc_EpsStopRequested())
         {
+            start_flag = 0U;
             return false;
         }
         EPWM_clearTripZoneFlag(dabPwmBaseList[4U * lu16_dab + lu16_leg], EPWM_TZ_FLAG_OST);

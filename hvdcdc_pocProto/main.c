@@ -100,8 +100,6 @@ static const uint32_t dabPwmBaseInit[] =
 };
 
 volatile uint16_t startphase_finish = 0U;
-volatile uint16_t start_flag = 0U;
-volatile uint16_t end_flag = 0U;
 static bool gb_discharge_run_started = false;
 
 /****************************************************************************************************/
@@ -124,36 +122,54 @@ static void DAB_EnableDischargeControlInterrupts(void)
 static void DAB_Leg1HandleZeroCrossISR(uint16_t dab_num)
 {
     uint32_t base = dabPwmBaseInit[dab_num];
-    uint32_t intNum = dab_num == 0U ? INT_EPWM1 : (dab_num == 1U ? INT_EPWM5 : INT_EPWM10);
-    const bool lb_sync_start = DCC_DischargeUsesStartupSync();
+    uint32_t intNum;
+    bool lb_released = true;
 
-    EPWM_disableInterrupt(base);              // 1回限りの制御のため、以降は再発火させない
-    Interrupt_disable(intNum);
-    EPWM_clearEventTriggerInterruptFlag(base);
-    Interrupt_clearFlag(intNum);
-    Interrupt_clearOverflowFlag(intNum);
-
-    if (start_flag == 0U || end_flag != 0U)
+    if (!DCC_DischargeUsesStartupSync())
     {
-        return;
-    }
-    if (lb_sync_start)
-    {
-        if (!DCC_EpsReleaseStartPhase(dab_num))
-        {
-            start_flag = 0U;
-            return;
-        }
+    DAB_startphase_Release(dab_num);
     }
     else
     {
-        DAB_startphase_Release(dab_num);
+        lb_released = DCC_EpsReleaseStartPhase(dab_num);
     }
 
-    startphase_finish++;
-    if (DCC_DischargeStartComplete())
+    if(dab_num == 0U) 
+    { 
+        intNum = INT_EPWM1; 
+    } 
+    else if(dab_num == 1U) 
+    { 
+        intNum = INT_EPWM5; 
+    } 
+    else if(dab_num == 2U) 
+    { 
+        intNum = INT_EPWM10; 
+    }
+
+    EPWM_disableInterrupt(base);              // 1回限りの制御のため、以降は再発火させない
+    Interrupt_disable(intNum);
+
+    EPWM_clearEventTriggerInterruptFlag(base);
+
+    Interrupt_clearFlag(intNum);
+    Interrupt_clearOverflowFlag(intNum);
+    
+    if (lb_released)
     {
-        DAB_EnableDischargeControlInterrupts();
+    startphase_finish++;
+    }
+
+    if(DCC_DischargeStartComplete()){
+        Interrupt_enable(DAB_PWM_counter);
+        Interrupt_enable(myADCA1_INT);
+        Interrupt_enable(myADCB1_INT);
+        Interrupt_enable(myADCB2_INT);
+        Interrupt_enable(myADCC1_INT);
+        Interrupt_enable(myADCC2_INT);
+        Interrupt_enable(myADCC3_INT);
+        Interrupt_enable(myCPUTIMER0_INT);
+        Interrupt_enable(DisCHG_TZ);
     }
 }
 
@@ -194,7 +210,9 @@ void DAB_StartPhaseControl_init(void)
 }
 
 volatile uint16_t gCpuTimerISRFlg = 0;  /*　100μs割り込みフラグ */
+volatile uint16_t start_flag = 0U;
 volatile uint16_t nEN = 0U;
+volatile uint16_t end_flag = 0U;
 
 volatile uint16_t gErmTickCnt  = 0U;
 volatile bool     gErm10msFlg  = false;
@@ -448,12 +466,8 @@ void INT_myADCB_2_ISR(void)
     target = DTM_getBusVolt() * forgetFactor + cvTarget * forgetFactorInv; // 忘却フィルタ
     err = target - DTM_getBusVolt(); // CV偏差
 	ope = cvOpeOld + constA_cv * err - constB_cv * cvErrOld; // CV操作量
-    /* 同期待ち中は、出力許可前にCV履歴を進めない。従来経路の更新条件は変えない。 */
-    if (!DCC_DischargeUsesStartupSync() || (start_flag == 2U && DCC_DischargeStartComplete()))
-    {
-        cvErrOld = start_flag == 0U ? cvErrOld : err; // cv偏差ラッチ or Not
-        cvOpeOld = start_flag == 0U ? cvOpeOld : ope; // cv操作量ラッチ or Not
-    }
+ 	cvErrOld = start_flag == 0U ? cvErrOld : err; // cv偏差ラッチ or Not
+ 	cvOpeOld = start_flag == 0U ? cvOpeOld : ope; // cv操作量ラッチ or Not
     cvOpeOld = cvOpeOld > 90.f ? 90.f : cvOpeOld < -90.f ? -90.f :cvOpeOld; // cv操作量リミット
 
     DTM_SetAdcbInt2DataStatus(E_DTM_DATA_STATUS_READY);
@@ -466,13 +480,14 @@ void INT_myADCB_2_ISR(void)
 /*! @fn         DAB_PrepareDischargeSps
     @brief      既存のCC計算の要否を判定し、LUT単機運転ではCV指令だけを渡す。
     @param[in]  lu16_dab DABの添字（0～2）。
-    @param[in]  lu16_eps_mask 起動時に確定したLUT運転相のマスク。0は従来経路。
     @par        Refer
                 - start_flag、end_flag、cvOpeOld
     @return     trueは既存のCC計算を実行する。falseはCC履歴を更新しない。
 *****************************************************************************************************/
-static bool DAB_PrepareDischargeSps(uint16_t lu16_dab, uint16_t lu16_eps_mask)
+static bool DAB_PrepareDischargeSps(uint16_t lu16_dab)
 {
+    const uint16_t lu16_eps_mask = DCC_DischargeEpsMask();
+
     if (lu16_eps_mask == 0U)
     {
         return !DCC_DischargeUsesStartupSync() || DCC_DischargeStartComplete();
@@ -494,39 +509,37 @@ static bool DAB_PrepareDischargeSps(uint16_t lu16_dab, uint16_t lu16_eps_mask)
 __attribute__((interrupt("INT")));
 void INT_myADCC_1_ISR(void)
 {
+    float32_t err,ope, target;
+    float32_t iAve, qAve;
+
 #ifndef ptEnable
     DTM_adcc1DataUpdate();                   /* AD取得&平滑化 */
     DTM_adcc1DataPhysicalConversion();       /* ADデータ変換&オフセット */
 //    i[0] = DTM_getIin1(); // 物理値
     i[0] = (float32_t)ADC_readResult(ADCCRESULT_BASE, ADC_SOC_NUMBER0); // レジスタ値
 #endif
-    const uint16_t lu16_eps_mask = DCC_DischargeEpsMask();
-    if (DAB_PrepareDischargeSps(0U, lu16_eps_mask))
+    if (!DAB_PrepareDischargeSps(0U))
     {
-        float32_t err,ope;
-        float32_t iAve, qAve;
-
-        iAve = (i[0] + i[1] + i[2])/3.f; // cc指令値
-        err = iAve - i[0]; // CC偏差
-        ope = ccOpeOld[0] + constA_cc * err - constB_cc * ccErrOld[0]; // CC操作量
-        ccErrOld[0] = start_flag == 0U ? ccErrOld[0] : err; // cc偏差ラッチ or Not
-
-        qAve = ope + ccOpeOld[1] + ccOpeOld[2];
-        qAve = qAve / 3.f;
-        ope = ope - qAve;
-        ccOpeOld[0] = start_flag == 0U ? ccOpeOld[0] : ope; // cc操作量ラッチ or Not
-        ccOpeOld[0] = ccOpeOld[0] > 10.f ? 10.f : ccOpeOld[0] < -10.f ? -10.f :ccOpeOld[0]; // cc操作量リミット
-        ope = cvOpeOld + ccOpeOld[0];
-        ope = ope > 90.f ? 90.f : ope < -90.f ? -90.f :ope; // cvcc操作量リミット
-        if (lu16_eps_mask != 0U)
-        {
-            DCC_EpsSubmitSps(0U, ope);
-        }
-        else
-        {
-            set_pri_sec_Phase_DAB1(ope);
-        }
+        DTM_SetAdccInt1DataStatus(E_DTM_DATA_STATUS_READY);
+        gu32_chrgeAccSum_count++;
+        ADC_clearInterruptStatus(ADCC_BASE, ADC_INT_NUMBER1);
+        EPWM_clearEventTriggerInterruptFlag(EPWM1_BASE);
+        return;
     }
+    iAve = (i[0] + i[1] + i[2])/3.f; // cc指令値
+    err = iAve - i[0]; // CC偏差
+	ope = ccOpeOld[0] + constA_cc * err - constB_cc * ccErrOld[0]; // CC操作量
+ 	ccErrOld[0] = start_flag == 0U ? ccErrOld[0] : err; // cc偏差ラッチ or Not
+
+    qAve = ope + ccOpeOld[1] + ccOpeOld[2];
+    qAve = qAve / 3.f;
+    ope = ope - qAve;
+ 	ccOpeOld[0] = start_flag == 0U ? ccOpeOld[0] : ope; // cc操作量ラッチ or Not
+    ccOpeOld[0] = ccOpeOld[0] > 10.f ? 10.f : ccOpeOld[0] < -10.f ? -10.f :ccOpeOld[0]; // cc操作量リミット
+    ope = cvOpeOld + ccOpeOld[0];
+    ope = ope > 90.f ? 90.f : ope < -90.f ? -90.f :ope; // cvcc操作量リミット
+    set_pri_sec_Phase_DAB1(ope);
+    DCC_EpsSubmitSps(0U, ope);
 
     DTM_SetAdccInt1DataStatus(E_DTM_DATA_STATUS_READY);
     gu32_chrgeAccSum_count++;                                 /* AD取得カウンタ加算     */
@@ -538,39 +551,37 @@ void INT_myADCC_1_ISR(void)
 __attribute__((interrupt("INT")));
 void INT_myADCC_2_ISR(void)
 {
+    float32_t err,ope, target;
+    float32_t iAve, qAve;
+
 #ifndef ptEnable
     DTM_adcc2DataUpdate();                   /* AD取得&平滑化 */
     DTM_adcc2DataPhysicalConversion();       /* ADデータ変換&オフセット */
 //    i[1] = DTM_getIin2(); // 物理値
     i[1] = (float32_t)ADC_readResult(ADCCRESULT_BASE, ADC_SOC_NUMBER1); // レジスタ値
 #endif
-    const uint16_t lu16_eps_mask = DCC_DischargeEpsMask();
-    if (DAB_PrepareDischargeSps(1U, lu16_eps_mask))
+    if (!DAB_PrepareDischargeSps(1U))
     {
-        float32_t err,ope;
-        float32_t iAve, qAve;
-
-        iAve = (i[0] + i[1] + i[2])/3.f; // cc指令値
-        err = iAve - i[1]; // CC偏差
-        ope = ccOpeOld[1] + constA_cc * err - constB_cc * ccErrOld[1]; // CC操作量
-        ccErrOld[1] = err; // cc偏差ラッチ
-
-        qAve = ccOpeOld[0] + ope + ccOpeOld[2];
-        qAve = qAve / 3.f;
-        ope = ope - qAve;
-        ccOpeOld[1] = start_flag == 0U ? ccOpeOld[1] : ope; // cc操作量ラッチ or Not
-        ccOpeOld[1] = ccOpeOld[1] > 10.f ? 10.f : ccOpeOld[1] < -10.f ? -10.f :ccOpeOld[1]; // cc操作量リミット
-        ope = cvOpeOld + ccOpeOld[1];
-        ope = ope > 90.f ? 90.f : ope < -90.f ? -90.f :ope; // cvcc操作量リミット
-        if (lu16_eps_mask != 0U)
-        {
-            DCC_EpsSubmitSps(1U, ope);
-        }
-        else
-        {
-            set_pri_sec_Phase_DAB2(ope);
-        }
+        DTM_SetAdccInt2DataStatus(E_DTM_DATA_STATUS_READY);
+        gu32_chrgeAccSum_count++;
+        ADC_clearInterruptStatus(ADCC_BASE, ADC_INT_NUMBER2);
+        EPWM_clearEventTriggerInterruptFlag(EPWM5_BASE);
+        return;
     }
+    iAve = (i[0] + i[1] + i[2])/3.f; // cc指令値
+    err = iAve - i[1]; // CC偏差
+	ope = ccOpeOld[1] + constA_cc * err - constB_cc * ccErrOld[1]; // CC操作量
+	ccErrOld[1] = err; // cc偏差ラッチ
+
+    qAve = ccOpeOld[0] + ope + ccOpeOld[2];
+    qAve = qAve / 3.f;
+    ope = ope - qAve;
+ 	ccOpeOld[1] = start_flag == 0U ? ccOpeOld[1] : ope; // cc操作量ラッチ or Not
+    ccOpeOld[1] = ccOpeOld[1] > 10.f ? 10.f : ccOpeOld[1] < -10.f ? -10.f :ccOpeOld[1]; // cc操作量リミット
+    ope = cvOpeOld + ccOpeOld[1];
+    ope = ope > 90.f ? 90.f : ope < -90.f ? -90.f :ope; // cvcc操作量リミット
+    set_pri_sec_Phase_DAB2(ope);
+    DCC_EpsSubmitSps(1U, ope);
 
     DTM_SetAdccInt2DataStatus(E_DTM_DATA_STATUS_READY);
     gu32_chrgeAccSum_count++;                                 /* AD取得カウンタ加算     */
@@ -582,39 +593,37 @@ void INT_myADCC_2_ISR(void)
 __attribute__((interrupt("INT")));
 void INT_myADCC_3_ISR(void)
 {
+    float32_t err,ope, target;
+    float32_t iAve, qAve;
+
 #ifndef ptEnable
     DTM_adcc3DataUpdate();                   /* AD取得&平滑化 */
     DTM_adcc3DataPhysicalConversion();       /* ADデータ変換&オフセット */
 //    i[2] = DTM_getIin3(); // 物理値
     i[2] = (float32_t)ADC_readResult(ADCCRESULT_BASE, ADC_SOC_NUMBER2); // レジスタ値
 #endif
-    const uint16_t lu16_eps_mask = DCC_DischargeEpsMask();
-    if (DAB_PrepareDischargeSps(2U, lu16_eps_mask))
+    if (!DAB_PrepareDischargeSps(2U))
     {
-        float32_t err,ope;
-        float32_t iAve, qAve;
-
-        iAve = (i[0] + i[1] + i[2])/3.f; // cc指令値
-        err = iAve - i[2]; // CC偏差
-        ope = ccOpeOld[2] + constA_cc * err - constB_cc * ccErrOld[2]; // CC操作量
-        ccErrOld[2] = err; // cc偏差ラッチ
-
-        qAve = ccOpeOld[0] + ccOpeOld[1] + ope;
-        qAve = qAve / 3.f;
-        ope = ope - qAve;
-        ccOpeOld[2] = start_flag == 0U ? ccOpeOld[2] : ope; // cc操作量ラッチ or Not
-        ccOpeOld[2] = ccOpeOld[2] > 10.f ? 10.f : ccOpeOld[2] < -10.f ? -10.f :ccOpeOld[2]; // cc操作量リミット
-        ope = cvOpeOld + ccOpeOld[2];
-        ope = ope > 90.f ? 90.f : ope < -90.f ? -90.f :ope; // cvcc操作量リミット
-        if (lu16_eps_mask != 0U)
-        {
-            DCC_EpsSubmitSps(2U, ope);
-        }
-        else
-        {
-            set_pri_sec_Phase_DAB3(ope);
-        }
+        DTM_SetAdccInt3DataStatus(E_DTM_DATA_STATUS_READY);
+        gu32_chrgeAccSum_count++;
+        ADC_clearInterruptStatus(ADCC_BASE, ADC_INT_NUMBER3);
+        EPWM_clearEventTriggerInterruptFlag(EPWM10_BASE);
+        return;
     }
+    iAve = (i[0] + i[1] + i[2])/3.f; // cc指令値
+    err = iAve - i[2]; // CC偏差
+	ope = ccOpeOld[2] + constA_cc * err - constB_cc * ccErrOld[2]; // CC操作量
+	ccErrOld[2] = err; // cc偏差ラッチ
+
+    qAve = ccOpeOld[0] + ccOpeOld[1] + ope;
+    qAve = qAve / 3.f;
+    ope = ope - qAve;
+ 	ccOpeOld[2] = start_flag == 0U ? ccOpeOld[2] : ope; // cc操作量ラッチ or Not
+    ccOpeOld[2] = ccOpeOld[2] > 10.f ? 10.f : ccOpeOld[2] < -10.f ? -10.f :ccOpeOld[2]; // cc操作量リミット
+    ope = cvOpeOld + ccOpeOld[2];
+    ope = ope > 90.f ? 90.f : ope < -90.f ? -90.f :ope; // cvcc操作量リミット
+    set_pri_sec_Phase_DAB3(ope);
+    DCC_EpsSubmitSps(2U, ope);
 
     DTM_SetAdccInt3DataStatus(E_DTM_DATA_STATUS_READY);
     gu32_chrgeAccSum_count++;                                 /* AD取得カウンタ加算     */
