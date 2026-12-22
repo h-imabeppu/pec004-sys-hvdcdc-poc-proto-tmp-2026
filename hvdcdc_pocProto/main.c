@@ -100,7 +100,7 @@ static const uint32_t dabPwmBaseInit[] =
 };
 
 volatile uint16_t startphase_finish = 0U;
-static bool gb_discharge_run_started = false;
+static bool gb_discharge_run_started = false; /* 今回の起動要求で起動準備を受理済み。出力許可とは別。 */
 
 /****************************************************************************************************/
 /*! @fn         DAB_EnableDischargeControlInterrupts
@@ -131,6 +131,7 @@ static void DAB_Leg1HandleZeroCrossISR(uint16_t dab_num)
     }
     else
     {
+        /* 同期起動では、この相が選択されていることと停止・保護条件を解除直前に確認する。 */
         lb_released = DCC_EpsReleaseStartPhase(dab_num);
     }
 
@@ -155,6 +156,7 @@ static void DAB_Leg1HandleZeroCrossISR(uint16_t dab_num)
     Interrupt_clearFlag(intNum);
     Interrupt_clearOverflowFlag(intNum);
     
+    /* 同期起動で解除を拒否された相は、起動完了数に含めない。 */
     if (lb_released)
     {
     startphase_finish++;
@@ -337,7 +339,7 @@ int main(void)
     }    
     if (start_flag == 1U && end_flag == 0U)
     {
-        /* 起動要求時に運転相を確定する。同期が不要な従来経路はその場で出力を許可する。 */
+        /* 起動準備は停止までの間に一度だけ行う。同期が不要な従来経路はその場で出力を許可する。 */
         if (gb_discharge_run_started)
         {
             start_flag = 2U;
@@ -358,7 +360,7 @@ int main(void)
     }
     if (start_flag == 2U && end_flag == 0U)
     {
-        /* 基準位相の同期後に出力許可へ進み、開始位相制御を使う場合はその完了を待つ。 */
+        /* PWM同期を終えてから解除に進む。開始位相制御ありの場合、解除完了は各相の割り込みで数える。 */
         if (DCC_DischargeUsesStartupSync() && DCC_EpsTakeStartupReady())
         {
             debug_on();
@@ -420,7 +422,10 @@ void INT_myADCA_1_ISR(void)
     DTM_adcaDataUpdate();                                     /* AD取得&平滑化          */
     DTM_adcaDataPhysicalConversion();                         /* ADデータ変換&オフセット */
 #endif
-    /* 実測値とCCSテスト値は同じ経路でLUTに渡す。ADC割り込みのオーバーフロー時は無効とする。 */
+    /*
+     * DTM更新後の電池電圧・放電出力電圧・電流を、ADCC側が参照する一組の計測値として渡す。
+     * CCSテスト値も同じ経路を使う。ADC割り込みのオーバーフローは計測無効として渡してからクリアする。
+     */
     if (DCC_DischargeEpsMask() != 0U)
     {
         const bool lb_overflow = ADC_getInterruptOverflowStatus(ADCA_BASE, ADC_INT_NUMBER1);
@@ -478,6 +483,7 @@ void INT_myADCB_2_ISR(void)
 
 /****************************************************************************************************/
 /*! @fn         DAB_PrepareDischargeSps
+                ADCCの計測更新後に呼ぶ。CC計算を省く場合も、呼び出し元で計測完了通知と割り込みフラグのクリアを行う。
     @brief      既存のCC計算の要否を判定し、LUT単機運転ではCV指令だけを渡す。
     @param[in]  lu16_dab DABの添字（0～2）。
     @par        Refer
@@ -499,6 +505,7 @@ static bool DAB_PrepareDischargeSps(uint16_t lu16_dab)
     }
     if (lu16_eps_mask != 0x7U)
     {
+        /* 単機では相間の電流バランス補正が不要なため、CC履歴は更新せず、CV指令をそのままSPS指令とする。 */
         DCC_EpsSubmitSps(lu16_dab, cvOpeOld);
         return false;
     }
@@ -539,6 +546,7 @@ void INT_myADCC_1_ISR(void)
     ope = cvOpeOld + ccOpeOld[0];
     ope = ope > 90.f ? 90.f : ope < -90.f ? -90.f :ope; // cvcc操作量リミット
     set_pri_sec_Phase_DAB1(ope);
+    /* 3相LUT運転では従来の制限済みCV＋CC指令を相別候補として渡す。ここではPWMに書き込まない。 */
     DCC_EpsSubmitSps(0U, ope);
 
     DTM_SetAdccInt1DataStatus(E_DTM_DATA_STATUS_READY);

@@ -168,12 +168,16 @@ static inline st_Dcc_EpsLutResult Dcc_EpsLookup(
         return (st_Dcc_EpsLutResult){0.0F, E_DCC_EPS_NONPOSITIVE_POWER};
     }
 
-    /* 3相なら総出力を3で割る。軸の端でクランプして外挿せず、格子間では電力軸、電圧軸の順に補間する。 */
+    /*
+     * 装置全体の出力を運転相数で均等換算する。相ごとの実測電力ではない。
+     * 有効な入力だけを表の端点に収めて外挿を避ける。この範囲制限は機器の運転許容範囲とは別。
+     */
     lf32_volt_bat = Dcc_EpsClamp(lf32_volt_bat, kVoltages[0], kVoltages[lu16_volt_count - 1U]);
     lf32_power_phase_kw = lu16_dab_mask == D_DCC_EPS_ALL_DABS
         ? lf32_power_total_kw / 3.0F : lf32_power_total_kw;
     lf32_power_phase_kw = Dcc_EpsClamp(
         lf32_power_phase_kw, kPowers[0], kPowers[lu16_power_count - 1U]);
+    /* 軸の刻みは一定ではないため、実際の格子間隔から重みを求め、電力軸、電圧軸の順で補間する。 */
     i = Dcc_EpsInterval(kVoltages, lu16_volt_count, lf32_volt_bat);
     j = Dcc_EpsInterval(kPowers, lu16_power_count, lf32_power_phase_kw);
     lf32_volt_weight = (lf32_volt_bat - kVoltages[i]) / (kVoltages[i + 1U] - kVoltages[i]);
