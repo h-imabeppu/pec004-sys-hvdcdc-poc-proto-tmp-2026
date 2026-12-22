@@ -388,7 +388,7 @@ void INT_myADCB_2_ISR(void)
     target = DTM_getBusVolt() * forgetFactor + cvTarget * forgetFactorInv; // 忘却フィルタ
     err = target - DTM_getBusVolt(); // CV偏差
 	ope = cvOpeOld + constA_cv * err - constB_cv * cvErrOld; // CV操作量
-	cvErrOld = err; // cv偏差ラッチ
+ 	cvErrOld = start_flag == 0U ? cvErrOld : err; // cv偏差ラッチ or Not
  	cvOpeOld = start_flag == 0U ? cvOpeOld : ope; // cv操作量ラッチ or Not
     cvOpeOld = cvOpeOld > 90.f ? 90.f : cvOpeOld < -90.f ? -90.f :cvOpeOld; // cv操作量リミット
 
@@ -414,13 +414,16 @@ void INT_myADCC_1_ISR(void)
     iAve = (i[0] + i[1] + i[2])/3.f; // cc指令値
     err = iAve - i[0]; // CC偏差
 	ope = ccOpeOld[0] + constA_cc * err - constB_cc * ccErrOld[0]; // CC操作量
-	ccErrOld[0] = err; // cc偏差ラッチ
+ 	ccErrOld[0] = start_flag == 0U ? ccErrOld[0] : err; // cc偏差ラッチ or Not
 
     qAve = ope + ccOpeOld[1] + ccOpeOld[2];
     qAve = qAve / 3.f;
     ope = ope - qAve;
  	ccOpeOld[0] = start_flag == 0U ? ccOpeOld[0] : ope; // cc操作量ラッチ or Not
-    set_pri_sec_Phase_DAB1(cvOpeOld + ccOpeOld[0]);
+    ccOpeOld[0] = ccOpeOld[0] > 10.f ? 10.f : ccOpeOld[0] < -10.f ? -10.f :ccOpeOld[0]; // cc操作量リミット
+    ope = cvOpeOld + ccOpeOld[0];
+    ope = ope > 90.f ? 90.f : ope < -90.f ? -90.f :ope; // cvcc操作量リミット
+    set_pri_sec_Phase_DAB1(ope);
 
     DTM_SetAdccInt1DataStatus(E_DTM_DATA_STATUS_READY);
     gu32_chrgeAccSum_count++;                                 /* AD取得カウンタ加算     */
@@ -450,7 +453,10 @@ void INT_myADCC_2_ISR(void)
     qAve = qAve / 3.f;
     ope = ope - qAve;
  	ccOpeOld[1] = start_flag == 0U ? ccOpeOld[1] : ope; // cc操作量ラッチ or Not
-    set_pri_sec_Phase_DAB2(cvOpeOld + ccOpeOld[1]);
+    ccOpeOld[1] = ccOpeOld[1] > 10.f ? 10.f : ccOpeOld[1] < -10.f ? -10.f :ccOpeOld[1]; // cc操作量リミット
+    ope = cvOpeOld + ccOpeOld[1];
+    ope = ope > 90.f ? 90.f : ope < -90.f ? -90.f :ope; // cvcc操作量リミット
+    set_pri_sec_Phase_DAB2(ope);
 
     DTM_SetAdccInt2DataStatus(E_DTM_DATA_STATUS_READY);
     gu32_chrgeAccSum_count++;                                 /* AD取得カウンタ加算     */
@@ -480,7 +486,10 @@ void INT_myADCC_3_ISR(void)
     qAve = qAve / 3.f;
     ope = ope - qAve;
  	ccOpeOld[2] = start_flag == 0U ? ccOpeOld[2] : ope; // cc操作量ラッチ or Not
-    set_pri_sec_Phase_DAB3(cvOpeOld + ccOpeOld[2]);
+    ccOpeOld[2] = ccOpeOld[2] > 10.f ? 10.f : ccOpeOld[2] < -10.f ? -10.f :ccOpeOld[2]; // cc操作量リミット
+    ope = cvOpeOld + ccOpeOld[2];
+    ope = ope > 90.f ? 90.f : ope < -90.f ? -90.f :ope; // cvcc操作量リミット
+    set_pri_sec_Phase_DAB3(ope);
 
     DTM_SetAdccInt3DataStatus(E_DTM_DATA_STATUS_READY);
     gu32_chrgeAccSum_count++;                                 /* AD取得カウンタ加算     */

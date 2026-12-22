@@ -699,7 +699,7 @@ void phaseshift_test(void)
         dabtotalPhase[11] = dabManualPhase[11] + pri_sec_Phase_DAB3[1] + leg34Phase_DAB3[1] + pri_sec_Phase_ALL[1] + leg34Phase_ALL[1] + 240.0F;      //PWM17(DAB3leg4) = マニュアル値 + 2次 + レグ4 + 三相2次 + 三相レグ4 + 240度
         
         if(Change_flag == 0U){  //位相シフトを更新して箱に入れる
-
+            uint16_t Change_flag2;
             for(n = 0U; n < 12U; n++)
             {
                 //if(dabtotalPhase[n] != dabPrevPhase[n])
@@ -721,14 +721,15 @@ void phaseshift_test(void)
                     dabtotalCounter[n]   = phase_counter_calc(limited);
                     dabPrevPhase[n]      = limited;               /* 実際に適用した位相 */
                     dabLastInputPhase[n] = dabtotalPhase[n];
-                    Change_flag = 1U;
+                    Change_flag = 2U;
 
                 //dabtotalCounter[n] = phase_counter_calc(dabtotalPhase[n]);
                 //EPWM_setPhaseShift(dabPwmBaseList[n], dabtotalCounter[n]);   //書き込みのタイミングを考慮しないならここでレジスタにセットする。反映タイミングング は同時
                 //dabPrevPhase[n] = dabtotalPhase[n];
                 }
-                //Change_flag = 1U;
             }
+            Change_flag = Change_flag2;
+            Change_flag2 = 0U;
         }
     }
     else if(debug_flag == 2U){       //シフト量リセット
@@ -754,7 +755,7 @@ void phaseshift_test(void)
             //dabPrevPhase[t] = 0U;
             dabPrevPhase[t] = (t < 4U) ? 0.0F : ((t < 8U) ? 120.0F : 240.0F);
             dabLastInputPhase[t] = dabPrevPhase[t];
-            dabtotalPhase[t] = 0U;
+            dabtotalPhase[t] = dabPrevPhase[t];
             //dabtotalCounter[t] = 0U;
             dabtotalCounter[t] = reset_shift_value;
         }
