@@ -33,12 +33,12 @@
       }
     },
     {
-      "name": "hvdcdc_pocProto_cvSpsCcDabBallaceAutoEps",
+      "name": "hvdcdc_pocProto",
       "type": "ccs-debug",
       "request": "launch",
       "projectInfo": {
-        "name": "hvdcdc_pocProto_cvSpsCcDabBallaceAutoEps",
-        "resourceId": "/hvdcdc_pocProto_cvSpsCcDabBallaceAutoEps"
+        "name": "hvdcdc_pocProto",
+        "resourceId": "/hvdcdc_pocProto"
       },
       "launchSettings": {
         "coresToLoadForProjectLaunch": [
