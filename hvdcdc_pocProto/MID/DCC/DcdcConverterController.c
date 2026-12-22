@@ -958,13 +958,13 @@ void debug_off(void)
     if (!epsSyncStartup)
     {
         DCC_DisableAllPWM();
+//別でPWM6をLowにする必要あり？
+//EPWM_forceTripZoneEvent(EPWM6_BASE,  EPWM_TZ_FORCE_EVENT_OST);
         return;
     }
 
     const uint32_t key = Dcc_EpsLock();
     DCC_DisableAllPWM();
-    //別でPWM6をLowにする必要あり？
-    //EPWM_forceTripZoneEvent(EPWM6_BASE,  EPWM_TZ_FORCE_EVENT_OST);
     epsBaselineRequired = epsActiveMask != 0U || epsStartupSyncs != 0U;
     epsActiveMask = 0U;
     startphase_finish = 0U;
@@ -1054,7 +1054,7 @@ void debug_on(void)
             {
                 if (epsMask == 0U || (epsMask & (1U << dab)) != 0U)
                 {
-                    if (!DAB_startphase_Release(dab))
+                    if (!DCC_EpsReleaseStartPhase(dab))
                     {
                         start_flag = 0U;
                         break;
@@ -1118,39 +1118,63 @@ void all_reset(void)  //完全リセット用（現在未使用）
         }
 }
 
-bool DAB_startphase_Release(uint16_t dab_num)
+/****************************************************************************************************/
+/*! @fn         DCC_EpsReleaseStartPhase
+    @brief      同期起動で選択相の出力停止ラッチを解除する。保護・停止条件を優先する。
+    @param[in]  lu16_dab DABの添字（0～2）。
+    @par        Refer
+                - epsSyncStartup、epsActiveMask、dabPwmBaseList
+    @return     trueは解除完了。falseは対象外、停止中、またはトリップ要因あり。
+*****************************************************************************************************/
+bool DCC_EpsReleaseStartPhase(uint16_t lu16_dab)
 {
-    if (dab_num >= 3U)
+    if (lu16_dab >= 3U || !epsSyncStartup
+        || (epsActiveMask != 0U && (epsActiveMask & (1U << lu16_dab)) == 0U)
+        || Dcc_EpsStopRequested())
     {
         return false;
     }
-    if (epsSyncStartup)
+    /* 4つのPWMすべてで保護要因を確認してから解除を開始する。 */
+    for (uint16_t lu16_leg = 0U; lu16_leg < 4U; ++lu16_leg)
     {
-        /* 非選択相や保護停止中は解除せず、ハードウェアのトリップ要因も先に確認する。 */
-        if ((epsActiveMask != 0U && (epsActiveMask & (1U << dab_num)) == 0U) ||
-            Dcc_EpsStopRequested())
+        const uint32_t lu32_base = dabPwmBaseList[4U * lu16_dab + lu16_leg];
+        if ((EPWM_getOneShotTripZoneFlagStatus(lu32_base)
+             & (EPWM_TZ_OST_FLAG_DCAEVT1 | EPWM_TZ_OST_FLAG_DCBEVT1)) != 0U)
         {
             return false;
-        }
-        for (uint16_t leg = 0U; leg < 4U; ++leg)
-        {
-            const uint32_t base = dabPwmBaseList[4U * dab_num + leg];
-            if ((EPWM_getOneShotTripZoneFlagStatus(base) &
-                 (EPWM_TZ_OST_FLAG_DCAEVT1 | EPWM_TZ_OST_FLAG_DCBEVT1)) != 0U)
-            {
-                return false;
-            }
         }
     }
-    for (uint16_t leg = 0U; leg < 4U; ++leg)
+    for (uint16_t lu16_leg = 0U; lu16_leg < 4U; ++lu16_leg)
     {
-        if (epsSyncStartup && Dcc_EpsStopRequested())
+        if (Dcc_EpsStopRequested())
         {
             return false;
         }
-        EPWM_clearTripZoneFlag(dabPwmBaseList[4U * dab_num + leg], EPWM_TZ_FLAG_OST);
+        EPWM_clearTripZoneFlag(dabPwmBaseList[4U * lu16_dab + lu16_leg], EPWM_TZ_FLAG_OST);
     }
     return true;
+}
+
+void DAB_startphase_Release(uint16_t dab_num)
+{
+    if(dab_num == 0U){
+        EPWM_clearTripZoneFlag(EPWM1_BASE,  EPWM_TZ_FLAG_OST);
+        EPWM_clearTripZoneFlag(EPWM2_BASE,  EPWM_TZ_FLAG_OST);
+        EPWM_clearTripZoneFlag(EPWM3_BASE,  EPWM_TZ_FLAG_OST);
+        EPWM_clearTripZoneFlag(EPWM4_BASE,  EPWM_TZ_FLAG_OST);
+    }
+    else if(dab_num == 1U){
+        EPWM_clearTripZoneFlag(EPWM5_BASE,  EPWM_TZ_FLAG_OST);
+        EPWM_clearTripZoneFlag(EPWM7_BASE,  EPWM_TZ_FLAG_OST);
+        EPWM_clearTripZoneFlag(EPWM8_BASE,  EPWM_TZ_FLAG_OST);
+        EPWM_clearTripZoneFlag(EPWM9_BASE,  EPWM_TZ_FLAG_OST);
+    }
+    else if(dab_num == 2U){
+        EPWM_clearTripZoneFlag(EPWM10_BASE, EPWM_TZ_FLAG_OST);
+        EPWM_clearTripZoneFlag(EPWM13_BASE, EPWM_TZ_FLAG_OST);
+        EPWM_clearTripZoneFlag(EPWM14_BASE, EPWM_TZ_FLAG_OST);
+        EPWM_clearTripZoneFlag(EPWM17_BASE, EPWM_TZ_FLAG_OST);
+    }
 }
 
 void phaseshift_test(void)
@@ -1319,11 +1343,7 @@ static uint16_t phase_counter_calc(float32_t phase)
 {
     float32_t counter;
 
-    /* 1周未満なら剰余演算は不要。負角は下の処理で一周内の座標へ戻す。 */
-    if (phase <= -360.0F || phase >= 360.0F)
-    {
-        phase = fmodf(phase, 360.0F);
-    }
+    phase = fmodf(phase, 360.0F);
 
     //マイナス位相を補数変換
     if (phase < 0.0F)
