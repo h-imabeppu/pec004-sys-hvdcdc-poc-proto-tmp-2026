@@ -1,0 +1,27 @@
+{
+  // Use IntelliSense to learn about possible attributes.
+  // Hover to view descriptions of existing attributes.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "F29H850TU9.ccxml",
+      "type": "ccs-debug",
+      "request": "launch",
+      "targetConfig": "${workspaceFolder}\\targetConfigs\\F29H850TU9.ccxml"
+    },
+    {
+      "name": "adc_ex1_soc_software",
+      "type": "ccs-debug",
+      "request": "launch",
+      "projectInfo": {
+        "name": "adc_ex1_soc_software",
+        "resourceId": "/adc_ex1_soc_software"
+      },
+      "launchSettings": {
+        "coresToLoadForProjectLaunch": [
+          "C29xx_CPU1"
+        ]
+      }
+    }
+  ]
+}

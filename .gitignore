@@ -1,0 +1,8 @@
+/hvdcdc_pocProto/FLASH/
+/hvdcdc_pocProto/RAM/
+/hvdcdc_pocProto/.clangd
+/hvdcdc_pocProto/*.code-workspace
+/hvdcdc_pocProto/*.theia-workspace
+/hvdcdc_pocProto/*.srctrlbm
+/hvdcdc_pocProto/*.srctrldb
+/hvdcdc_pocProto/*.srctrlprj
