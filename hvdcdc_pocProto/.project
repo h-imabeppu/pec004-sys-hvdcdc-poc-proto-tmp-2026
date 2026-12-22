@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <projectDescription>
-	<name>hvdcdc_pocProto_cvSpsCcDabBallaceManEps_ver4</name>
+	<name>hvdcdc_pocProto_cvSpsCcDabBallaceAutoEps</name>
 	<comment></comment>
 	<projects>
 	</projects>
@@ -21,22 +21,22 @@
 		<link>
 			<name>README.html</name>
 			<type>1</type>
-			<locationURI>COM_TI_MCU_SDK_INSTALL_DIR/docs/html/EXAMPLES_DRIVERS_ADC_EX1_SOC_SOFTWARE.html</locationURI>
+			<locationURI>docs/html/EXAMPLES_DRIVERS_ADC_EX1_SOC_SOFTWARE.html</locationURI>
 		</link>
 		<link>
 			<name>device/bitfield_structs.c</name>
 			<type>1</type>
-			<locationURI>COM_TI_MCU_SDK_INSTALL_DIR/source/bitfields/bitfield_structs.c</locationURI>
+			<locationURI>file:/C:/Soft/ti/f29h85x-sdk_26_00_00/source/bitfields/bitfield_structs.c</locationURI>
 		</link>
 		<link>
 			<name>device/codestartbranch.asm</name>
 			<type>1</type>
-			<locationURI>COM_TI_MCU_SDK_INSTALL_DIR/examples/device_support/source/codestartbranch.asm</locationURI>
+			<locationURI>file:/C:/Soft/ti/f29h85x-sdk_26_00_00/examples/device_support/source/codestartbranch.asm</locationURI>
 		</link>
 		<link>
 			<name>device/driverlib.h</name>
 			<type>1</type>
-			<locationURI>COM_TI_MCU_SDK_INSTALL_DIR/examples/device_support/include/driverlib.h</locationURI>
+			<locationURI>examples/device_support/include/driverlib.h</locationURI>
 		</link>
 	</linkedResources>
 </projectDescription>

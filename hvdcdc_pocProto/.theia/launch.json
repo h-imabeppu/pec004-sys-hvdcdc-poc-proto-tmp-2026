@@ -22,6 +22,29 @@
           "C29xx_CPU1"
         ]
       }
+    },
+    {
+      "name": "hvdcdc_pocProto_cvSpsCcDabBallaceManEps",
+      "type": "ccs-debug",
+      "request": "launch",
+      "projectInfo": {
+        "name": "hvdcdc_pocProto_cvSpsCcDabBallaceManEps",
+        "resourceId": "/hvdcdc_pocProto_cvSpsCcDabBallaceManEps"
+      }
+    },
+    {
+      "name": "hvdcdc_pocProto_cvSpsCcDabBallaceAutoEps",
+      "type": "ccs-debug",
+      "request": "launch",
+      "projectInfo": {
+        "name": "hvdcdc_pocProto_cvSpsCcDabBallaceAutoEps",
+        "resourceId": "/hvdcdc_pocProto_cvSpsCcDabBallaceAutoEps"
+      },
+      "launchSettings": {
+        "coresToLoadForProjectLaunch": [
+          "C29xx_CPU1"
+        ]
+      }
     }
   ]
 }

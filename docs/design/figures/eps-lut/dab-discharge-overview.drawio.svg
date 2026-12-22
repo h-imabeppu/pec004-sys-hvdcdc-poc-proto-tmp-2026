@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="465" viewBox="0 0 1000 465"
+  role="img" aria-labelledby="title description"
+  content="&lt;mxfile&gt;
+&lt;diagram id=&quot;dab-discharge-overview&quot; name=&quot;放電DAB構成とEPS適用箇所&quot;&gt;
+&lt;mxGraphModel grid=&quot;1&quot; gridSize=&quot;10&quot; page=&quot;0&quot; background=&quot;#FFFFFF&quot;&gt;
+&lt;root&gt;
+&lt;mxCell id=&quot;0&quot;/&gt;&lt;mxCell id=&quot;1&quot; parent=&quot;0&quot;/&gt;
+&lt;mxCell id=&quot;title&quot; value=&quot;放電DAB構成とEPS適用箇所&quot; style=&quot;text;align=center;verticalAlign=middle;fontSize=26;fontStyle=1;fontColor=#17263C;&quot; vertex=&quot;1&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;20&quot; y=&quot;16&quot; width=&quot;960&quot; height=&quot;32&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;direction&quot; value=&quot;放電時の電力の流れ：電池側 → DCバス側&quot; style=&quot;text;align=center;verticalAlign=middle;fontSize=16;fontColor=#475569;&quot; vertex=&quot;1&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;20&quot; y=&quot;49&quot; width=&quot;960&quot; height=&quot;26&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;battery&quot; value=&quot;電池側 DC&quot; style=&quot;rounded=1;arcSize=15;strokeColor=#40536B;fillColor=#E8F0F9;fontColor=#17263C;fontSize=17;fontStyle=1;&quot; vertex=&quot;1&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;20&quot; y=&quot;185&quot; width=&quot;122&quot; height=&quot;70&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;bus&quot; value=&quot;DCバス側&quot; style=&quot;rounded=1;arcSize=15;strokeColor=#40536B;fillColor=#E8F0F9;fontColor=#17263C;fontSize=17;fontStyle=1;&quot; vertex=&quot;1&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;858&quot; y=&quot;185&quot; width=&quot;122&quot; height=&quot;70&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;rail-in&quot; style=&quot;endArrow=none;strokeColor=#40536B;strokeWidth=2;&quot; edge=&quot;1&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;&gt;&lt;mxPoint x=&quot;162&quot; y=&quot;122&quot; as=&quot;sourcePoint&quot;/&gt;&lt;mxPoint x=&quot;162&quot; y=&quot;318&quot; as=&quot;targetPoint&quot;/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;rail-out&quot; style=&quot;endArrow=none;strokeColor=#40536B;strokeWidth=2;&quot; edge=&quot;1&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;&gt;&lt;mxPoint x=&quot;838&quot; y=&quot;122&quot; as=&quot;sourcePoint&quot;/&gt;&lt;mxPoint x=&quot;838&quot; y=&quot;318&quot; as=&quot;targetPoint&quot;/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;input&quot; style=&quot;endArrow=none;strokeColor=#40536B;strokeWidth=2;&quot; edge=&quot;1&quot; source=&quot;battery&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;&gt;&lt;mxPoint x=&quot;162&quot; y=&quot;220&quot; as=&quot;targetPoint&quot;/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;output&quot; style=&quot;endArrow=block;endFill=1;strokeColor=#40536B;strokeWidth=2;&quot; edge=&quot;1&quot; target=&quot;bus&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;&gt;&lt;mxPoint x=&quot;838&quot; y=&quot;220&quot; as=&quot;sourcePoint&quot;/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;dab1&quot; value=&quot;DAB1&quot; style=&quot;rounded=1;arcSize=12;align=left;spacingLeft=17;fontSize=18;fontStyle=1;fontColor=#17263C;fillColor=#F7F9FC;strokeColor=#C4CFDD;&quot; vertex=&quot;1&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;182&quot; y=&quot;84&quot; width=&quot;636&quot; height=&quot;76&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;dab2&quot; value=&quot;DAB2&quot; style=&quot;rounded=1;arcSize=12;align=left;spacingLeft=17;fontSize=18;fontStyle=1;fontColor=#17263C;fillColor=#F7F9FC;strokeColor=#C4CFDD;&quot; vertex=&quot;1&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;182&quot; y=&quot;182&quot; width=&quot;636&quot; height=&quot;76&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;dab3&quot; value=&quot;DAB3&quot; style=&quot;rounded=1;arcSize=12;align=left;spacingLeft=17;fontSize=18;fontStyle=1;fontColor=#17263C;fillColor=#F7F9FC;strokeColor=#C4CFDD;&quot; vertex=&quot;1&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;182&quot; y=&quot;280&quot; width=&quot;636&quot; height=&quot;76&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;in1&quot; style=&quot;endArrow=none;strokeColor=#40536B;strokeWidth=2;&quot; edge=&quot;1&quot; target=&quot;dab1&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;&gt;&lt;mxPoint x=&quot;162&quot; y=&quot;122&quot; as=&quot;sourcePoint&quot;/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;in2&quot; style=&quot;endArrow=none;strokeColor=#40536B;strokeWidth=2;&quot; edge=&quot;1&quot; target=&quot;dab2&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;&gt;&lt;mxPoint x=&quot;162&quot; y=&quot;220&quot; as=&quot;sourcePoint&quot;/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;in3&quot; style=&quot;endArrow=none;strokeColor=#40536B;strokeWidth=2;&quot; edge=&quot;1&quot; target=&quot;dab3&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;&gt;&lt;mxPoint x=&quot;162&quot; y=&quot;318&quot; as=&quot;sourcePoint&quot;/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;out1&quot; style=&quot;endArrow=none;strokeColor=#40536B;strokeWidth=2;&quot; edge=&quot;1&quot; source=&quot;dab1&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;&gt;&lt;mxPoint x=&quot;838&quot; y=&quot;122&quot; as=&quot;targetPoint&quot;/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;out2&quot; style=&quot;endArrow=none;strokeColor=#40536B;strokeWidth=2;&quot; edge=&quot;1&quot; source=&quot;dab2&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;&gt;&lt;mxPoint x=&quot;838&quot; y=&quot;220&quot; as=&quot;targetPoint&quot;/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;out3&quot; style=&quot;endArrow=none;strokeColor=#40536B;strokeWidth=2;&quot; edge=&quot;1&quot; source=&quot;dab3&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;&gt;&lt;mxPoint x=&quot;838&quot; y=&quot;318&quot; as=&quot;targetPoint&quot;/&gt;&lt;/mxGeometry&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;primary1&quot; value=&quot;一次側｜Leg1 / Leg2&quot; style=&quot;rounded=1;arcSize=14;fillColor=#FFF0F1;strokeColor=#A33447;fontColor=#7E2032;fontSize=16;fontStyle=1;&quot; vertex=&quot;1&quot; parent=&quot;dab1&quot;&gt;&lt;mxGeometry x=&quot;94&quot; y=&quot;14&quot; width=&quot;174&quot; height=&quot;48&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;isolation1&quot; value=&quot;絶縁段&quot; style=&quot;rounded=1;arcSize=14;fillColor=#FFFFFF;strokeColor=#64748B;fontColor=#334155;fontSize=15;&quot; vertex=&quot;1&quot; parent=&quot;dab1&quot;&gt;&lt;mxGeometry x=&quot;294&quot; y=&quot;14&quot; width=&quot;91&quot; height=&quot;48&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;secondary1&quot; value=&quot;二次側｜Leg3 / Leg4&quot; style=&quot;rounded=1;arcSize=14;fillColor=#E8F0F9;strokeColor=#607995;fontColor=#17263C;fontSize=16;&quot; vertex=&quot;1&quot; parent=&quot;dab1&quot;&gt;&lt;mxGeometry x=&quot;411&quot; y=&quot;14&quot; width=&quot;174&quot; height=&quot;48&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;p-i1&quot; style=&quot;endArrow=block;endFill=1;strokeColor=#40536B;&quot; edge=&quot;1&quot; source=&quot;primary1&quot; target=&quot;isolation1&quot; parent=&quot;dab1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;i-s1&quot; style=&quot;endArrow=block;endFill=1;strokeColor=#40536B;&quot; edge=&quot;1&quot; source=&quot;isolation1&quot; target=&quot;secondary1&quot; parent=&quot;dab1&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;primary2&quot; value=&quot;一次側｜Leg1 / Leg2&quot; style=&quot;rounded=1;arcSize=14;fillColor=#FFF0F1;strokeColor=#A33447;fontColor=#7E2032;fontSize=16;fontStyle=1;&quot; vertex=&quot;1&quot; parent=&quot;dab2&quot;&gt;&lt;mxGeometry x=&quot;94&quot; y=&quot;14&quot; width=&quot;174&quot; height=&quot;48&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;isolation2&quot; value=&quot;絶縁段&quot; style=&quot;rounded=1;arcSize=14;fillColor=#FFFFFF;strokeColor=#64748B;fontColor=#334155;fontSize=15;&quot; vertex=&quot;1&quot; parent=&quot;dab2&quot;&gt;&lt;mxGeometry x=&quot;294&quot; y=&quot;14&quot; width=&quot;91&quot; height=&quot;48&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;secondary2&quot; value=&quot;二次側｜Leg3 / Leg4&quot; style=&quot;rounded=1;arcSize=14;fillColor=#E8F0F9;strokeColor=#607995;fontColor=#17263C;fontSize=16;&quot; vertex=&quot;1&quot; parent=&quot;dab2&quot;&gt;&lt;mxGeometry x=&quot;411&quot; y=&quot;14&quot; width=&quot;174&quot; height=&quot;48&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;p-i2&quot; style=&quot;endArrow=block;endFill=1;strokeColor=#40536B;&quot; edge=&quot;1&quot; source=&quot;primary2&quot; target=&quot;isolation2&quot; parent=&quot;dab2&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;i-s2&quot; style=&quot;endArrow=block;endFill=1;strokeColor=#40536B;&quot; edge=&quot;1&quot; source=&quot;isolation2&quot; target=&quot;secondary2&quot; parent=&quot;dab2&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;primary3&quot; value=&quot;一次側｜Leg1 / Leg2&quot; style=&quot;rounded=1;arcSize=14;fillColor=#FFF0F1;strokeColor=#A33447;fontColor=#7E2032;fontSize=16;fontStyle=1;&quot; vertex=&quot;1&quot; parent=&quot;dab3&quot;&gt;&lt;mxGeometry x=&quot;94&quot; y=&quot;14&quot; width=&quot;174&quot; height=&quot;48&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;isolation3&quot; value=&quot;絶縁段&quot; style=&quot;rounded=1;arcSize=14;fillColor=#FFFFFF;strokeColor=#64748B;fontColor=#334155;fontSize=15;&quot; vertex=&quot;1&quot; parent=&quot;dab3&quot;&gt;&lt;mxGeometry x=&quot;294&quot; y=&quot;14&quot; width=&quot;91&quot; height=&quot;48&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;secondary3&quot; value=&quot;二次側｜Leg3 / Leg4&quot; style=&quot;rounded=1;arcSize=14;fillColor=#E8F0F9;strokeColor=#607995;fontColor=#17263C;fontSize=16;&quot; vertex=&quot;1&quot; parent=&quot;dab3&quot;&gt;&lt;mxGeometry x=&quot;411&quot; y=&quot;14&quot; width=&quot;174&quot; height=&quot;48&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;p-i3&quot; style=&quot;endArrow=block;endFill=1;strokeColor=#40536B;&quot; edge=&quot;1&quot; source=&quot;primary3&quot; target=&quot;isolation3&quot; parent=&quot;dab3&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;i-s3&quot; style=&quot;endArrow=block;endFill=1;strokeColor=#40536B;&quot; edge=&quot;1&quot; source=&quot;isolation3&quot; target=&quot;secondary3&quot; parent=&quot;dab3&quot;&gt;&lt;mxGeometry relative=&quot;1&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;eps&quot; value=&quot;EPS（LUT）｜選択相の一次側Leg2だけに ＋LUT角&quot; style=&quot;rounded=1;arcSize=15;align=left;spacingLeft=16;fillColor=#FFF0F1;strokeColor=#A33447;fontColor=#7E2032;fontSize=17;fontStyle=1;&quot; vertex=&quot;1&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;20&quot; y=&quot;381&quot; width=&quot;470&quot; height=&quot;54&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;mxCell id=&quot;sps&quot; value=&quot;SPS｜一次・二次間の位相差はフィードバック制御&quot; style=&quot;rounded=1;arcSize=15;align=left;spacingLeft=16;fillColor=#E8F0F9;strokeColor=#607995;fontColor=#17263C;fontSize=17;&quot; vertex=&quot;1&quot; parent=&quot;1&quot;&gt;&lt;mxGeometry x=&quot;510&quot; y=&quot;381&quot; width=&quot;470&quot; height=&quot;54&quot; as=&quot;geometry&quot;/&gt;&lt;/mxCell&gt;
+&lt;/root&gt;&lt;/mxGraphModel&gt;&lt;/diagram&gt;&lt;/mxfile&gt;">
+  <title id="title">放電DAB構成とEPS適用箇所</title>
+  <desc id="description">電池側とDCバス側の間に3台のDABが並列に接続される。選択相の一次側Leg2だけにLUT角を加算し、一次・二次間のSPSはフィードバック制御を維持する。</desc>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M0 0L7 3.5L0 7Z" fill="#40536B"/>
+    </marker>
+    <g id="dab-row">
+      <rect x="182" y="84" width="636" height="76" rx="9" fill="#F7F9FC" stroke="#C4CFDD"/>
+      <rect x="276" y="98" width="174" height="48" rx="7" fill="#FFF0F1" stroke="#A33447"/>
+      <rect x="476" y="98" width="91" height="48" rx="7" fill="#FFFFFF" stroke="#64748B"/>
+      <rect x="593" y="98" width="174" height="48" rx="7" fill="#E8F0F9" stroke="#607995"/>
+      <g fill="none" stroke="#40536B" stroke-width="1.5" marker-end="url(#arrow)">
+        <path d="M450 122H474"/>
+        <path d="M567 122H591"/>
+      </g>
+      <g text-anchor="middle" dominant-baseline="central" font-size="16">
+        <text x="363" y="122" fill="#7E2032" font-weight="700">一次側｜Leg1 / Leg2</text>
+        <text x="521.5" y="122" fill="#334155">絶縁段</text>
+        <text x="680" y="122" fill="#17263C">二次側｜Leg3 / Leg4</text>
+      </g>
+    </g>
+  </defs>
+  <rect x="0" y="0" width="1000" height="465" fill="#FFFFFF"/>
+  <g font-family="'Yu Gothic UI', 'Meiryo', 'Noto Sans CJK JP', sans-serif" fill="#17263C">
+    <g text-anchor="middle" dominant-baseline="central">
+      <text x="500" y="32" font-size="26" font-weight="700">放電DAB構成とEPS適用箇所</text>
+      <text x="500" y="62" font-size="16" fill="#475569">放電時の電力の流れ：電池側 → DCバス側</text>
+    </g>
+    <path d="M162 122V318 M838 122V318 M142 220H162 M162 122H182 M162 220H182 M162 318H182 M818 122H838 M818 220H838 M818 318H838"
+      fill="none" stroke="#40536B" stroke-width="2"/>
+    <path d="M838 220H856" fill="none" stroke="#40536B" stroke-width="2" marker-end="url(#arrow)"/>
+    <rect x="20" y="185" width="122" height="70" rx="10" fill="#E8F0F9" stroke="#40536B"/>
+    <rect x="858" y="185" width="122" height="70" rx="10" fill="#E8F0F9" stroke="#40536B"/>
+    <g text-anchor="middle" dominant-baseline="central" font-size="17" font-weight="700">
+      <text x="81" y="220">電池側 DC</text>
+      <text x="919" y="220">DCバス側</text>
+    </g>
+    <use href="#dab-row"/>
+    <use href="#dab-row" y="98"/>
+    <use href="#dab-row" y="196"/>
+    <g font-size="18" font-weight="700" dominant-baseline="central">
+      <text x="199" y="122">DAB1</text>
+      <text x="199" y="220">DAB2</text>
+      <text x="199" y="318">DAB3</text>
+    </g>
+    <rect x="20" y="381" width="470" height="54" rx="8" fill="#FFF0F1" stroke="#A33447"/>
+    <rect x="510" y="381" width="470" height="54" rx="8" fill="#E8F0F9" stroke="#607995"/>
+    <g font-size="17" dominant-baseline="central">
+      <text x="36" y="408" fill="#7E2032" font-weight="700">EPS（LUT）｜選択相の一次側Leg2だけに ＋LUT角</text>
+      <text x="526" y="408">SPS｜一次・二次間の位相差はフィードバック制御</text>
+    </g>
+  </g>
+</svg>
