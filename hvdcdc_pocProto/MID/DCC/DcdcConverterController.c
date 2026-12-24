@@ -508,6 +508,130 @@ static volatile float32_t epsPendingAngle;
 static volatile uint32_t epsPendingSampleTick;
 static volatile bool epsPendingUsesLut;
 
+/* DAB位相更新時のAQイベントスキップ補完（F29H85x TRM p.3791: T1=SYNCIN方式） */
+#define D_DCC_DAB_TBPRD_COUNTS   (2856U)
+#define D_DCC_DAB_PERIOD_COUNTS  (2857U)
+#define D_DCC_DAB_CMPA_COUNTS    (1428U)
+
+static uint16_t dabAppliedTbphs[12] =
+{
+    0U,    0U,    0U,    0U,
+    952U,  952U,  952U,  952U,
+    1904U, 1904U, 1904U, 1904U
+};
+static uint16_t dabT1ActiveMask = 0U;
+static bool dabT1Initialized = false;
+
+/****************************************************************************************************/
+/*! @fn         Dcc_InitDabPhaseSkipCompensation
+    @brief      放電DAB全12chにT1(SYNCIN)によるAQイベントスキップ補完を設定する。
+    @par        Refer
+                - dabPwmBaseList
+    @par        Modify
+                - dabT1ActiveMask、dabT1Initialized
+*****************************************************************************************************/
+static void Dcc_InitDabPhaseSkipCompensation(void)
+{
+    for (uint16_t ch = 0U; ch < 12U; ++ch)
+    {
+        const uint32_t base = dabPwmBaseList[ch];
+        EPWM_disableActionQualifierShadowLoadMode(base, EPWM_ACTION_QUALIFIER_A);
+        EPWM_setActionQualifierT1TriggerSource(base, EPWM_AQ_TRIGGER_EVENT_TRIG_EPWM_SYNCIN);
+        EPWM_setActionQualifierAction(base,
+                                      EPWM_AQ_OUTPUT_A,
+                                      EPWM_AQ_OUTPUT_NO_CHANGE,
+                                      EPWM_AQ_OUTPUT_ON_T1_COUNT_DOWN);
+    }
+    dabT1ActiveMask = 0U;
+    dabT1Initialized = true;
+}
+
+/****************************************************************************************************/
+/*! @fn         Dcc_ClearDabPhaseSkipCompensation
+    @brief      前周期に設定したT1(SYNCIN)補完アクションをNO_CHANGEへ戻す。
+    @par        Refer
+                - dabPwmBaseList
+    @par        Modify
+                - dabT1ActiveMask
+*****************************************************************************************************/
+static void Dcc_ClearDabPhaseSkipCompensation(void)
+{
+    if (dabT1ActiveMask == 0U)
+    {
+        return;
+    }
+    for (uint16_t ch = 0U; ch < 12U; ++ch)
+    {
+        if ((dabT1ActiveMask & (uint16_t)(1U << ch)) != 0U)
+        {
+            EPWM_setActionQualifierAction(dabPwmBaseList[ch],
+                                          EPWM_AQ_OUTPUT_A,
+                                          EPWM_AQ_OUTPUT_NO_CHANGE,
+                                          EPWM_AQ_OUTPUT_ON_T1_COUNT_DOWN);
+        }
+    }
+    dabT1ActiveMask = 0U;
+}
+
+/****************************************************************************************************/
+/*! @fn         Dcc_SetDabPhaseShift
+    @brief      TBPHSを更新し、ZEROまたはCMPAを飛び越える遷移では1周期のみT1Dで補完する。
+    @param[in]  channel 放電DAB PWMチャネル添字（0～11）。
+    @param[in]  newTbphs 新しく設定するTBPHSカウント値（0～2856）。
+    @param[in]  enableComp trueはスキップ補完を有効化、falseはTBPHS反映のみ。
+    @par        Refer
+                - dabPwmBaseList、dabT1Initialized
+    @par        Modify
+                - dabAppliedTbphs、dabT1ActiveMask
+*****************************************************************************************************/
+static void Dcc_SetDabPhaseShift(uint16_t channel, uint16_t newTbphs, bool enableComp)
+{
+    if (!dabT1Initialized)
+    {
+        Dcc_InitDabPhaseSkipCompensation();
+    }
+    if (newTbphs > D_DCC_DAB_TBPRD_COUNTS)
+    {
+        newTbphs = D_DCC_DAB_TBPRD_COUNTS;
+    }
+
+    const uint16_t prevTbphs = dabAppliedTbphs[channel];
+
+    if (enableComp)
+    {
+        const uint16_t skipCounts = (uint16_t)(((uint32_t)prevTbphs + D_DCC_DAB_PERIOD_COUNTS
+                                                - (uint32_t)newTbphs) % D_DCC_DAB_PERIOD_COUNTS);
+        if (skipCounts >= 1U && skipCounts <= D_DCC_DAB_CMPA_COUNTS)
+        {
+            const bool isEvenCh = (channel & 1U) == 0U;
+            EPWM_ActionQualifierOutput action = EPWM_AQ_OUTPUT_NO_CHANGE;
+
+            if (prevTbphs < newTbphs)
+            {
+                /* ZERO (0) を飛び越える遷移：ZERO相当アクションをSYNCIで補完 */
+                action = isEvenCh ? EPWM_AQ_OUTPUT_LOW : EPWM_AQ_OUTPUT_HIGH;
+            }
+            else if (prevTbphs >= D_DCC_DAB_CMPA_COUNTS && newTbphs < D_DCC_DAB_CMPA_COUNTS)
+            {
+                /* CMPA (1428) を飛び越える遷移：CMPA相当アクションをSYNCIで補完 */
+                action = isEvenCh ? EPWM_AQ_OUTPUT_HIGH : EPWM_AQ_OUTPUT_LOW;
+            }
+
+            if (action != EPWM_AQ_OUTPUT_NO_CHANGE)
+            {
+                EPWM_setActionQualifierAction(dabPwmBaseList[channel],
+                                              EPWM_AQ_OUTPUT_A,
+                                              action,
+                                              EPWM_AQ_OUTPUT_ON_T1_COUNT_DOWN);
+                dabT1ActiveMask |= (uint16_t)(1U << channel);
+            }
+        }
+    }
+
+    EPWM_setPhaseShift(dabPwmBaseList[channel], newTbphs);
+    dabAppliedTbphs[channel] = newTbphs;
+}
+
 /****************************************************************************************************/
 /*! @fn         Dcc_EpsLock
     @brief      共有する指令を一括操作するため、全体割り込みを禁止する。
@@ -879,7 +1003,7 @@ static void Dcc_EpsApplyPhase(void)
                 for (uint16_t leg = 0U; leg < 4U; ++leg)
                 {
                     const uint16_t channel = 4U * dab + leg;
-                    EPWM_setPhaseShift(dabPwmBaseList[channel], base);
+                    Dcc_SetDabPhaseShift(channel, base, false);
                     if (epsActiveMask == 0U)
                     {
                         dabtotalCounter[channel] = base;
@@ -920,7 +1044,7 @@ static void Dcc_EpsApplyPhase(void)
         {
             for (uint16_t leg = 0U; leg < 4U; ++leg)
             {
-                EPWM_setPhaseShift(dabPwmBaseList[4U * dab + leg], epsPhaseCounts[dab][leg]);
+                Dcc_SetDabPhaseShift(4U * dab + leg, epsPhaseCounts[dab][leg], true);
             }
         }
     }
@@ -994,6 +1118,14 @@ void debug_on(void)
     {
         start_flag = 0U;
         return;
+    }
+    if (!dabT1Initialized)
+    {
+        Dcc_InitDabPhaseSkipCompensation();
+    }
+    else
+    {
+        Dcc_ClearDabPhaseSkipCompensation();
     }
     //GPIO_writePin(PW_EN, 0U);
     if(startPhaseMode == 1U){ //開始位相制御あり
@@ -1095,7 +1227,7 @@ void all_reset(void)  //完全リセット用（現在未使用）
             {
                 reset_shift_value = 1904U;
             }
-            EPWM_setPhaseShift(dabPwmBaseList[t], reset_shift_value);
+            Dcc_SetDabPhaseShift(t, reset_shift_value, false);
             //EPWM_forceSyncPulse(dabPwmBaseList[t]);
             dabManualPhase[t] = 0U;
             //dabPrevPhase[t] = 0U;
@@ -1316,7 +1448,7 @@ void phaseshift_test(void)
             {
                 reset_shift_value = 1904U;
             }
-            EPWM_setPhaseShift(dabPwmBaseList[t], reset_shift_value);
+            Dcc_SetDabPhaseShift(t, reset_shift_value, false);
             //EPWM_forceSyncPulse(dabPwmBaseList[t]);
             dabManualPhase[t] = 0U;
             //dabPrevPhase[t] = 0U;
@@ -1429,6 +1561,8 @@ void DCC_ISRPhaseShift(void)
 {
     uint16_t m;
 
+    Dcc_ClearDabPhaseSkipCompensation();
+
     /* LUT運転・起動同期中は専用の一括反映を使い、従来の手動位相カウントは書き込まない。 */
     if (epsActiveMask != 0U || epsStartupSyncs != 0U)
     {
@@ -1439,7 +1573,7 @@ void DCC_ISRPhaseShift(void)
 
         for(m = 0U; m < 12U; m++)
         {
-            EPWM_setPhaseShift(dabPwmBaseList[m], dabtotalCounter[m]);
+            Dcc_SetDabPhaseShift(m, dabtotalCounter[m], true);
         }
         Change_flag = 0U;
     }
