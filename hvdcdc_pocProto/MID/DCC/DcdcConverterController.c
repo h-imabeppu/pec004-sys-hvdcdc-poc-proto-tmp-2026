@@ -721,14 +721,13 @@ void phaseshift_test(void)
                     dabtotalCounter[n]   = phase_counter_calc(limited);
                     dabPrevPhase[n]      = limited;               /* 実際に適用した位相 */
                     dabLastInputPhase[n] = dabtotalPhase[n];
-                    Change_flag = 1U;
 
                 //dabtotalCounter[n] = phase_counter_calc(dabtotalPhase[n]);
                 //EPWM_setPhaseShift(dabPwmBaseList[n], dabtotalCounter[n]);   //書き込みのタイミングを考慮しないならここでレジスタにセットする。反映タイミングング は同時
                 //dabPrevPhase[n] = dabtotalPhase[n];
                 }
-                //Change_flag = 1U;
             }
+            Change_flag = 1U;
         }
     }
     else if(debug_flag == 2U){       //シフト量リセット
