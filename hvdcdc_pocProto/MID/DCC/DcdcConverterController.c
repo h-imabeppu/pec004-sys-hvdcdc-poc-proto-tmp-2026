@@ -615,8 +615,15 @@ bool DCC_PrepareDischargeStart(void)
     epsActiveMask = mask;
     g_dabEpsStatus = mask == 0U ? E_DCC_EPS_OFF : E_DCC_EPS_WAIT_SAMPLE;
     start_flag = 2U;
+    /* 停止中のフリーランで溜まったイベントによる即再発火を防ぐため、停止・カウンタ初期化後にフラグをクリアする。 */
+    EPWM_disableInterrupt(EPWM6_BASE);
+    Interrupt_disable(DAB_PWM_counter);
+    EPWM_setInterruptEventCount(EPWM6_BASE, 0U);
     EPWM_clearEventTriggerInterruptFlag(EPWM6_BASE);
     Interrupt_clearFlag(DAB_PWM_counter);
+    Interrupt_clearOverflowFlag(DAB_PWM_counter);
+    EPWM_setInterruptEventCount(EPWM6_BASE, 1U);
+    EPWM_enableInterrupt(EPWM6_BASE);
     Interrupt_enable(DAB_PWM_counter);
     Interrupt_enable(DisCHG_TZ);
     Dcc_EpsUnlock(key);
