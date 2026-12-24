@@ -39,9 +39,6 @@
                                     <listOptionValue value="${COM_TI_F29H85X_SDK_INCLUDE_PATH}"/>
                                     <listOptionValue value="${PROJECT_ROOT}"/>
                                     <listOptionValue value="${CG_TOOL_INCLUDE_PATH}"/>
-                                    <listOptionValue value="C:/ti/CCS2051_WS_prgDCDC/hvdcdc_300v_poc_20260724/MID/STM"/>
-                                    <listOptionValue value="C:/ti/CCS2051_WS_prgDCDC/hvdcdc_300v_poc_20260724/MID/DTM"/>
-                                    <listOptionValue value="C:/ti/CCS2051_WS_prgDCDC/hvdcdc_300v_poc_20260724/MID/DCC"/>
                                 </option>
                                 <option id="com.ti.ccstudio.buildDefinitions.C2000_TICLANG_2.1.compilerID.DEFINE.777987180" superClass="com.ti.ccstudio.buildDefinitions.C2000_TICLANG_2.1.compilerID.DEFINE" valueType="definedSymbols">
                                     <listOptionValue value="${SYSCONFIG_TOOL_SYMBOLS}"/>
