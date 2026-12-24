@@ -9,9 +9,7 @@
 #include "board.h"
 #include <float.h>
 #include "DcdcConverterController.h"
-#include "DabEpsLut.h"
 #include "MID\DTM\DataManagement.h"
-#include "MID\ERM\ErrorManagement.h"
 
 #include <math.h>
 
@@ -449,491 +447,12 @@ volatile float32_t g_dab_manualCmpbCount[3] = { 0.0F, 0.0F, 0.0F };  //初期位
 
 volatile uint16_t debug_flag = 0U;
 static uint16_t sps_flag = 0U;
-volatile uint16_t DAB_select = 0U; //使うDABを選択する（1 : DAB1　2 : DAB2 3 : DAB3　0 : DAB三つとも）
+uint16_t DAB_select = 0U; //使うDABを選択する（1 : DAB1　2 : DAB2 3 : DAB3　0 : DAB三つとも）
 static volatile uint16_t Change_flag = 0U;
 volatile uint16_t DABstartphase_flag = 1U;
 volatile uint16_t watach_count[3] = { 0U, 0U, 0U };
 static uint16_t phase_counter_calc(float32_t phase);
 static uint16_t phase_counter_calc_down(float32_t phase);
-
-extern volatile uint16_t start_flag;
-extern volatile uint16_t end_flag;
-
-volatile uint16_t g_dabEpsEnable = 1U; /* 停止中に選択する。1はLUT運転、0は従来経路。 */
-volatile e_Dcc_EpsStatus g_dabEpsStatus = E_DCC_EPS_OFF;
-volatile float32_t g_dabEpsTargetAngle = 0.0F;  /* 位相合成時に採用した目標角［度］。 */
-volatile float32_t g_dabEpsAppliedAngle = 0.0F; /* 基準PWM割り込みで最後に書き込んだEPS角［度］。 */
-
-/*! @struct st_Dcc_EpsSample
-    @brief  ADCA割り込みから渡す計測値一式。
-*/
-typedef struct
-{
-    uint32_t tick;           /**< 計測時の基準PWM周期カウンタ値。 */
-    float32_t vbat;          /**< 電池電圧［V］。 */
-    float32_t vout;          /**< 放電出力電圧［V］。 */
-    float32_t iout;          /**< 放電出力電流［A］。 */
-    e_Dcc_EpsStatus status;  /**< 計測値の有効状態。 */
-} st_Dcc_EpsSample;
-
-/*! @struct st_Dcc_EpsFrame
-    @brief  選択した全相分のSPS指令と、共通の計測から求めたLUT角の組。
-*/
-typedef struct
-{
-    float32_t sps[3];        /**< 各DABの一次・二次間のSPS指令角度［度］。 */
-    float32_t angle;         /**< 全選択相で共通のEPS付加角度［度］。 */
-    uint32_t sampleTick;     /**< 補間に使用した計測時の基準PWM周期カウンタ値。 */
-    e_Dcc_EpsStatus status;  /**< 指令の作成時点でのLUT状態。 */
-} st_Dcc_EpsFrame;
-
-/*
- * LUT経路はADCAの計測値を起点とし、ADCCで相別SPS指令と共通EPS角を一組にする。
- * メインループで位相カウントに変換し、基準PWM割り込みでは完成済みの一組だけを反映する。
- */
-static const float32_t kEpsBaseAngle[] = {0.0F, 120.0F, 240.0F};
-static volatile uint16_t epsActiveMask;   /* 起動時に確定するLUT運転相。0は従来経路。 */
-static volatile uint16_t epsStartupSyncs; /* 出力許可前に待つ基準PWM割り込みの残り回数。 */
-static volatile bool epsSyncStartup;
-static bool epsStartupIssued;
-static bool epsBaselineRequired; /* 次に従来経路を起動する場合も基準位相への復帰が必要。 */
-static uint16_t epsStartPhaseMode;
-static volatile uint32_t epsPwmTick;
-static volatile st_Dcc_EpsSample epsSample;
-static st_Dcc_EpsFrame epsBuildingFrame; /* ADCCで組み立て中。メインループには渡さない。 */
-static uint16_t epsBuildingMask;
-static uint32_t epsBuildingTick;
-static volatile uint16_t epsInvalidSpsMask;
-static volatile st_Dcc_EpsFrame epsFrame; /* 全選択相がそろった直近の組。 */
-static volatile bool epsFrameReady;
-static volatile bool epsPhasePending; /* 位相カウント一式が基準PWM割り込みでの反映待ち。 */
-static volatile uint16_t epsPhaseCounts[3][4];
-static volatile float32_t epsPendingAngle;
-static volatile uint32_t epsPendingSampleTick;
-static volatile bool epsPendingUsesLut;
-
-/****************************************************************************************************/
-/*! @fn         Dcc_EpsLock
-    @brief      共有する指令を一括操作するため、全体割り込みを禁止する。
-    @return     禁止する直前の全体割り込み許可ビット。
-*****************************************************************************************************/
-static uint32_t Dcc_EpsLock(void)
-{
-    const uint32_t enabled = HWREG(PIPE_BASE + PIPE_O_GLOBAL_EN) & PIPE_GLOBAL_EN_ENABLE_M;
-    Interrupt_disableGlobal();
-    return enabled;
-}
-
-/****************************************************************************************************/
-/*! @fn         Dcc_EpsUnlock
-    @brief      排他区間に入る前に許可されていた場合だけ、全体割り込みを再許可する。
-    @param[in]  enabled 排他区間に入る直前の全体割り込み許可ビット。
-*****************************************************************************************************/
-static void Dcc_EpsUnlock(uint32_t enabled)
-{
-    if (enabled != 0U)
-    {
-        HWREG(PIPE_BASE + PIPE_O_GLOBAL_EN) = PIPE_GLOBAL_EN_KEY | enabled;
-    }
-}
-
-/****************************************************************************************************/
-/*! @fn         Dcc_EpsStopRequested
-    @brief      運転状態、停止要求、異常フラグ、過電流保護入力を確認する。
-    @par        Refer
-                - start_flag、end_flag、ERRcode、ERR
-    @return     trueは停止条件成立、falseは不成立。
-*****************************************************************************************************/
-static bool Dcc_EpsStopRequested(void)
-{
-    return start_flag != 2U || end_flag != 0U || ERRcode.all != 0U ||
-           ERR.bit.harderr != 0U || GPIO_readPin(DisCHG_output_current_OCP) != 0U ||
-           GPIO_readPin(DisCHG_input_current_OCP) != 0U;
-}
-
-/****************************************************************************************************/
-/*! @fn         Dcc_EpsReset
-    @brief      前回の起動状態、計測、位相指令を次の運転に持ち越さないよう無効化する。
-    @par        Modify
-                - epsStartupSyncs、epsSyncStartup、epsStartupIssued、epsSample
-                - epsBuildingMask、epsInvalidSpsMask、epsFrameReady、epsPhasePending
-                - g_dabEpsAppliedAngle、g_dabEpsTargetAngle、Change_flag
-*****************************************************************************************************/
-static void Dcc_EpsReset(void)
-{
-    epsStartupSyncs = 0U;
-    epsSyncStartup = false;
-    epsStartupIssued = false;
-    epsSample.status = E_DCC_EPS_WAIT_SAMPLE;
-    epsBuildingMask = 0U;
-    epsInvalidSpsMask = 0U;
-    epsFrameReady = false;
-    epsPhasePending = false;
-    g_dabEpsAppliedAngle = 0.0F;
-    g_dabEpsTargetAngle = 0.0F;
-    Change_flag = 0U;
-}
-
-/****************************************************************************************************/
-/*! @fn         DCC_PrepareDischargeStart
-    @brief      放電の起動設定を確認し、必要なら相選択を確定してPWM同期を開始する。
-    @par        Refer
-                - g_dabEpsEnable、DABstartphase_flag、DAB_select、epsBaselineRequired
-                - start_flag、end_flag、ERRcode
-    @par        Modify
-                - startphase_finish、epsSyncStartup、epsStartPhaseMode、epsStartupSyncs
-                - epsActiveMask、g_dabEpsStatus、start_flag
-    @return     trueは起動準備完了、falseは設定不正または起動条件不成立。
-*****************************************************************************************************/
-bool DCC_PrepareDischargeStart(void)
-{
-    const uint16_t enabled = g_dabEpsEnable;
-    const uint16_t startPhaseMode = DABstartphase_flag;
-    const uint16_t mask = enabled == 0U ? 0U : Dcc_EpsDabMask(DAB_select);
-
-    /* 通常の手動起動はver4の経路を通す。LUT運転後など、基準位相への復帰が必要な場合だけ同期する。 */
-    if (enabled == 0U && !epsBaselineRequired)
-    {
-        g_dabEpsStatus = E_DCC_EPS_OFF;
-        return true;
-    }
-
-    if (enabled > 1U || (enabled == 1U && mask == 0U) || startPhaseMode > 1U)
-    {
-        g_dabEpsStatus = E_DCC_EPS_INVALID_SELECTION;
-        return false;
-    }
-
-    const uint32_t key = Dcc_EpsLock();
-    if (start_flag != 1U || end_flag != 0U || ERRcode.all != 0U)
-    {
-        Dcc_EpsUnlock(key);
-        return false;
-    }
-    Dcc_EpsReset();
-    startphase_finish = 0U;
-    /*
-     * 起動時の相選択と開始位相設定を保持し、運転中の設定変更は次回起動まで反映しない。
-     * EPWM6の基準割り込みで各相の基準位相を設定し、同期が済むまで全相の出力を停止しておく。
-     */
-    epsSyncStartup = true;
-    epsStartPhaseMode = startPhaseMode;
-    epsStartupSyncs = 3U;
-    epsActiveMask = mask;
-    g_dabEpsStatus = mask == 0U ? E_DCC_EPS_OFF : E_DCC_EPS_WAIT_SAMPLE;
-    start_flag = 2U;
-    EPWM_clearEventTriggerInterruptFlag(EPWM6_BASE);
-    Interrupt_clearFlag(DAB_PWM_counter);
-    Interrupt_enable(DAB_PWM_counter);
-    Interrupt_enable(DisCHG_TZ);
-    Dcc_EpsUnlock(key);
-    return true;
-}
-
-/****************************************************************************************************/
-/*! @fn         DCC_DischargeUsesStartupSync
-    @brief      今回の放電起動でPWM同期を使用するかを取得する。
-    @par        Refer
-                - epsSyncStartup
-    @return     trueは同期起動、falseは従来起動。
-*****************************************************************************************************/
-bool DCC_DischargeUsesStartupSync(void)
-{
-    return epsSyncStartup;
-}
-
-/****************************************************************************************************/
-/*! @fn         DCC_DischargeEpsMask
-    @brief      起動時に確定したLUT運転相のマスクを取得する。
-    @par        Refer
-                - epsActiveMask
-    @return     ビット0～2はDAB1～3。0はLUT運転なし。
-*****************************************************************************************************/
-uint16_t DCC_DischargeEpsMask(void)
-{
-    return epsActiveMask;
-}
-
-/****************************************************************************************************/
-/*! @fn         DCC_DischargeStartComplete
-    @brief      出力解除済みの相数が選択相数に達したかを判定する。
-    @par        Refer
-                - epsActiveMask、startphase_finish
-    @return     trueは全選択相の起動完了、falseは未完了。
-*****************************************************************************************************/
-bool DCC_DischargeStartComplete(void)
-{
-    const uint16_t mask = epsActiveMask;
-    return startphase_finish == ((mask == 0U || mask == D_DCC_EPS_ALL_DABS) ? 3U : 1U);
-}
-
-/****************************************************************************************************/
-/*! @fn         DCC_EpsTakeStartupReady
-    @brief      停止条件がない場合に、PWM同期完了の通知を起動ごとに一度だけ受け取る。
-    @par        Refer
-                - epsStartupSyncs、epsStartupIssued
-    @par        Modify
-                - start_flag、epsStartupIssued
-    @return     trueは今回の呼び出しで通知を受領、falseは未受領。
-*****************************************************************************************************/
-bool DCC_EpsTakeStartupReady(void)
-{
-    if (epsStartupSyncs != 0U || epsStartupIssued)
-    {
-        return false;
-    }
-    if (Dcc_EpsStopRequested())
-    {
-        start_flag = 0U;
-        return false;
-    }
-    epsStartupIssued = true;
-    return true;
-}
-
-/****************************************************************************************************/
-/*! @fn         DCC_EpsRecordSample
-    @brief      運転中のLUT用に、電池電圧と放電出力の電圧・電流を一組として保存する。
-    @param[in]  valid trueはADC割り込みのオーバーフローなし、falseはあり。
-    @par        Refer
-                - epsActiveMask、start_flag、epsPwmTick
-    @par        Modify
-                - epsSample
-*****************************************************************************************************/
-void DCC_EpsRecordSample(bool valid)
-{
-    /* 起動途中の計測は今回の運転の有効サンプルにしない。完了後のADCA更新を待つ。 */
-    if (epsActiveMask == 0U || start_flag != 2U || !DCC_DischargeStartComplete())
-    {
-        return;
-    }
-    epsSample = (st_Dcc_EpsSample){
-        epsPwmTick, DTM_getDischgInVolt(), DTM_getDischgOutVolt(), DTM_getDischgOutCur(),
-        valid ? E_DCC_EPS_VALID : E_DCC_EPS_INVALID_SAMPLE
-    };
-}
-
-/****************************************************************************************************/
-/*! @fn         DCC_EpsSubmitSps
-    @brief      相ごとのSPS指令を集め、全選択相がそろった一組を位相合成側へ公開する。
-    @param[in]  dab DABの添字（0～2）。
-    @param[in]  angle 一次・二次間のSPS指令角度［度］。
-    @par        Refer
-                - epsActiveMask、start_flag、epsPwmTick、epsSample
-    @par        Modify
-                - epsInvalidSpsMask、epsBuildingMask、epsBuildingTick、epsBuildingFrame
-                - epsFrame、epsFrameReady、g_dabEpsStatus
-*****************************************************************************************************/
-void DCC_EpsSubmitSps(uint16_t dab, float32_t angle)
-{
-    const uint16_t mask = epsActiveMask;
-    const uint16_t bit = (uint16_t)(1U << dab);
-
-    if ((mask & bit) == 0U || start_flag != 2U || !DCC_DischargeStartComplete())
-    {
-        return;
-    }
-    if (!isfinite(angle))
-    {
-        /* 不正なSPS指令は候補に含めない。完成済みの指令があれば位相合成に使う。 */
-        epsInvalidSpsMask |= bit;
-        epsBuildingMask = 0U;
-        g_dabEpsStatus = E_DCC_EPS_INVALID_SPS;
-        return;
-    }
-    epsInvalidSpsMask &= (uint16_t)~bit;
-    /* 同じ相が再到着、または組み立て開始から2周期以上経過したら、未完成の組を破棄する。 */
-    if ((epsBuildingMask & bit) != 0U || (epsPwmTick - epsBuildingTick) > 1U)
-    {
-        epsBuildingMask = 0U;
-    }
-    if (epsBuildingMask == 0U)
-    {
-        /* 組の最初の相でだけLUTを引き、残りの相も同じ計測と角度を使う。 */
-        const st_Dcc_EpsSample sample = epsSample;
-        st_Dcc_EpsLutResult lut = {0.0F, sample.status};
-
-        if (sample.status != E_DCC_EPS_WAIT_SAMPLE && Dcc_EpsSampleExpired(epsPwmTick, sample.tick))
-        {
-            lut.status = E_DCC_EPS_STALE_SAMPLE;
-        }
-        else if (sample.status == E_DCC_EPS_VALID)
-        {
-            lut = Dcc_EpsLookup(sample.vbat, sample.vout, sample.iout, mask);
-        }
-        epsBuildingFrame.angle = lut.angle;
-        epsBuildingFrame.sampleTick = sample.tick;
-        epsBuildingFrame.status = lut.status;
-        epsBuildingTick = epsPwmTick;
-    }
-    epsBuildingFrame.sps[dab] = angle;
-    epsBuildingMask |= bit;
-    /* 単機ならこの相だけで完成する。3相なら全相がそろうまで前回の完成済み指令を残す。 */
-    if (epsBuildingMask == mask)
-    {
-        epsFrame = epsBuildingFrame;
-        epsFrameReady = true;
-        epsBuildingMask = 0U;
-    }
-}
-
-/****************************************************************************************************/
-/*! @fn         DCC_EpsPreparePhase
-    @brief      完成済みの相指令から、選択した全相分のPWM位相カウントを用意する。
-    @par        Refer
-                - epsActiveMask、epsFrameReady、epsPhasePending、epsInvalidSpsMask、epsPwmTick
-                - g_dabEpsAppliedAngle、kEpsBaseAngle、start_flag、end_flag
-    @par        Modify
-                - epsFrame、epsPhaseCounts、epsPendingAngle、epsPendingSampleTick
-                - epsPendingUsesLut、g_dabEpsStatus、g_dabEpsTargetAngle、epsPhasePending
-*****************************************************************************************************/
-void DCC_EpsPreparePhase(void)
-{
-    const uint16_t mask = epsActiveMask;
-    st_Dcc_EpsFrame frame;
-    float32_t next;
-    uint16_t counts[3][4];
-    uint32_t key;
-
-    /* 反映待ちのカウントは上書きしない。完成済みの相指令は割り込みを止めて一組で取り込む。 */
-    if (!epsFrameReady || epsPhasePending || Dcc_EpsStopRequested())
-    {
-        return;
-    }
-    key = Dcc_EpsLock();
-    frame = epsFrame;
-    /* SPS指令の異常や計測の期限切れでは、完成済みのSPS指令を残し、EPSの目標だけを0度とする。 */
-    if (epsInvalidSpsMask != 0U)
-    {
-        frame.status = E_DCC_EPS_INVALID_SPS;
-        frame.angle = 0.0F;
-    }
-    else if (frame.status == E_DCC_EPS_VALID && Dcc_EpsSampleExpired(epsPwmTick, frame.sampleTick))
-    {
-        frame.status = E_DCC_EPS_STALE_SAMPLE;
-        epsFrame.status = E_DCC_EPS_STALE_SAMPLE;
-        frame.angle = 0.0F;
-    }
-    Dcc_EpsUnlock(key);
-
-    /* 一次Leg2だけに正方向のLUT角を加える。二次の両Legは同じSPS位相とし、手動角は加えない。 */
-    next = Dcc_EpsNextAngle(g_dabEpsAppliedAngle, frame.angle);
-    for (uint16_t dab = 0U; dab < 3U; ++dab)
-    {
-        if ((mask & (1U << dab)) != 0U)
-        {
-            const float32_t base = kEpsBaseAngle[dab];
-            counts[dab][0] = phase_counter_calc(base);
-            counts[dab][1] = phase_counter_calc(base + next);
-            counts[dab][2] = phase_counter_calc(base + frame.sps[dab]);
-            counts[dab][3] = counts[dab][2];
-        }
-    }
-
-    /* カウント化は排他区間の外で行い、完成した一組だけをPWM割り込みへ公開する。 */
-    key = Dcc_EpsLock();
-    if (start_flag == 2U && end_flag == 0U)
-    {
-        for (uint16_t dab = 0U; dab < 3U; ++dab)
-        {
-            if ((mask & (1U << dab)) != 0U)
-            {
-                for (uint16_t leg = 0U; leg < 4U; ++leg)
-                {
-                    epsPhaseCounts[dab][leg] = counts[dab][leg];
-                }
-            }
-        }
-        epsPendingAngle = next;
-        epsPendingSampleTick = frame.sampleTick;
-        epsPendingUsesLut = frame.status == E_DCC_EPS_VALID;
-        g_dabEpsStatus = frame.status;
-        g_dabEpsTargetAngle = frame.angle;
-        epsPhasePending = true;
-    }
-    Dcc_EpsUnlock(key);
-}
-
-/****************************************************************************************************/
-/*! @fn         Dcc_EpsApplyPhase
-    @brief      基準PWM割り込みで起動同期または準備済みの位相指令の一括反映を行う。
-    @par        Refer
-                - epsActiveMask、epsFrameReady、epsPendingUsesLut、epsPendingSampleTick
-                - epsInvalidSpsMask、epsPhaseCounts、epsPendingAngle、kEpsBaseAngle、dabPwmBaseList
-    @par        Modify
-                - epsPwmTick、start_flag、epsStartupSyncs、epsSample、epsFrame、epsPhasePending
-                - dabtotalCounter、dabPrevPhase、dabLastInputPhase、g_dabEpsAppliedAngle
-*****************************************************************************************************/
-static void Dcc_EpsApplyPhase(void)
-{
-    ++epsPwmTick;
-    if (Dcc_EpsStopRequested())
-    {
-        start_flag = 0U;
-        return;
-    }
-    if (epsStartupSyncs != 0U)
-    {
-        /* 初回に全相の基準位相を書き込み、残りの基準割り込みでは同期完了まで待つ。 */
-        if (epsStartupSyncs == 3U)
-        {
-            for (uint16_t dab = 0U; dab < 3U; ++dab)
-            {
-                const uint16_t base = phase_counter_calc(kEpsBaseAngle[dab]);
-                for (uint16_t leg = 0U; leg < 4U; ++leg)
-                {
-                    const uint16_t channel = 4U * dab + leg;
-                    EPWM_setPhaseShift(dabPwmBaseList[channel], base);
-                    /* 手動運転への復帰時は、従来経路が持つ位相カウントと比較用の履歴も基準位相にそろえる。 */
-                    if (epsActiveMask == 0U)
-                    {
-                        dabtotalCounter[channel] = base;
-                        dabPrevPhase[channel] = kEpsBaseAngle[dab];
-                        dabLastInputPhase[channel] = kEpsBaseAngle[dab];
-                    }
-                }
-            }
-        }
-        --epsStartupSyncs;
-        return;
-    }
-    /* メインループでの処理有無にかかわらず、基準PWM周期で計測と完成済み指令の鮮度を更新する。 */
-    if ((epsSample.status == E_DCC_EPS_VALID || epsSample.status == E_DCC_EPS_INVALID_SAMPLE) &&
-        Dcc_EpsSampleExpired(epsPwmTick, epsSample.tick))
-    {
-        epsSample.status = E_DCC_EPS_STALE_SAMPLE;
-    }
-    if (epsFrameReady && epsFrame.status == E_DCC_EPS_VALID &&
-        Dcc_EpsSampleExpired(epsPwmTick, epsFrame.sampleTick))
-    {
-        epsFrame.angle = 0.0F;
-        epsFrame.status = E_DCC_EPS_STALE_SAMPLE;
-    }
-    if (!epsPhasePending)
-    {
-        return;
-    }
-    /* カウント化後に無効となったLUT指令は書き込まない。次の位相合成でも無効なら、EPSの目標を0度とする。 */
-    if (epsPendingUsesLut && (epsInvalidSpsMask != 0U ||
-                             Dcc_EpsSampleExpired(epsPwmTick, epsPendingSampleTick)))
-    {
-        epsPhasePending = false;
-        return;
-    }
-    for (uint16_t dab = 0U; dab < 3U; ++dab)
-    {
-        if ((epsActiveMask & (1U << dab)) != 0U)
-        {
-            for (uint16_t leg = 0U; leg < 4U; ++leg)
-            {
-                EPWM_setPhaseShift(dabPwmBaseList[4U * dab + leg], epsPhaseCounts[dab][leg]);
-            }
-        }
-    }
-    /* 実際にPWMへ書き込んだ角度だけを、次回の変化量制限の起点にする。 */
-    g_dabEpsAppliedAngle = epsPendingAngle;
-    epsPhasePending = false;
-}
 //#define DEBUG_START_SIGNAL_GPIO    127U //制御信号確認用デバッグ信号
 volatile float32_t adDischgOutCur = 0.0F;
 volatile float32_t adDischgOutVolt = 0.0F;
@@ -968,42 +487,15 @@ void AD_get(void) //AD値取得
 void debug_off(void)
 {
     //GPIO_writePin(PW_EN, 0U);
-    if (!epsSyncStartup)
-    {
-        DCC_DisableAllPWM();
+    DCC_DisableAllPWM();
 //別でPWM6をLowにする必要あり？
 //EPWM_forceTripZoneEvent(EPWM6_BASE,  EPWM_TZ_FORCE_EVENT_OST);
-        return;
-    }
-
-    /* 出力を先に止め、同期中の割り込みや反映待ちの指令を次の運転へ持ち越さない。 */
-    const uint32_t key = Dcc_EpsLock();
-    DCC_DisableAllPWM();
-    epsBaselineRequired = epsActiveMask != 0U || epsStartupSyncs != 0U;
-    epsActiveMask = 0U;
-    startphase_finish = 0U;
-    Dcc_EpsReset();
-    g_dabEpsStatus = E_DCC_EPS_OFF;
-    for (uint16_t dab = 0U; dab < 3U; ++dab)
-    {
-        EPWM_disableInterrupt(dabPwmBaseInit[dab]);
-        Interrupt_disable(dabLeg1IntNum[dab]);
-    }
-    Dcc_EpsUnlock(key);
 }
 
 void debug_on(void)
 {   
-    const uint16_t epsMask = epsActiveMask;
-    const uint16_t startPhaseMode = epsSyncStartup ? epsStartPhaseMode : DABstartphase_flag;
-
-    if (epsSyncStartup && Dcc_EpsStopRequested())
-    {
-        start_flag = 0U;
-        return;
-    }
     //GPIO_writePin(PW_EN, 0U);
-    if(startPhaseMode == 1U){ //開始位相制御あり
+    if(DABstartphase_flag == 1){ //開始位相制御あり
 
         uint16_t o;
         uint16_t compcount;
@@ -1018,11 +510,7 @@ void debug_on(void)
         Interrupt_disable(myADCC2_INT);
         Interrupt_disable(myADCC3_INT);
         Interrupt_disable(myCPUTIMER0_INT);
-        /* 同期起動では開始位相待ちの間も放電TZ割り込みを有効にしておく。 */
-        if (!epsSyncStartup)
-        {
-            Interrupt_disable(DisCHG_TZ);
-        }
+        Interrupt_disable(DisCHG_TZ);
 
         for(o = 0U; o < 3U; o++){
 
@@ -1031,11 +519,6 @@ void debug_on(void)
             EPWM_clearEventTriggerInterruptFlag(dabPwmBaseInit[o]); 
             Interrupt_clearFlag(dabLeg1IntNum[o]);
             Interrupt_clearOverflowFlag(dabLeg1IntNum[o]);
-            /* 非選択相は解除用の割り込みを許可せず、起動前からの出力停止を維持する。 */
-            if (epsMask != 0U && (epsMask & (1U << o)) == 0U)
-            {
-                continue;
-            }
 
             compcount = phase_counter_calc_down(g_dab_manualCmpbCount[o]);
 
@@ -1054,30 +537,12 @@ void debug_on(void)
         //GPIO_writePin(PW_EN, 1U);
 
     }
-    else if (startPhaseMode == 0U){ //開始位相制御なし
-        if (!epsSyncStartup)
-        {
-            DCC_EnablePWM_DisCharge();
-            //DCC_EnablePWM_Charge();
-            startphase_finish = 3U;
-            //GPIO_writePin(PW_EN, 1U);
-        }
-        else
-        {
-            /* 開始位相制御を使わない同期起動では、同期完了後に選択相だけを解除する。 */
-            for (uint16_t dab = 0U; dab < 3U; ++dab)
-            {
-                if (epsMask == 0U || (epsMask & (1U << dab)) != 0U)
-                {
-                    if (!DCC_EpsReleaseStartPhase(dab))
-                    {
-                        start_flag = 0U;
-                        break;
-                    }
-                    ++startphase_finish;
-                }
-            }
-        }
+    else if (DABstartphase_flag == 0){ //開始位相制御なし
+    
+        DCC_EnablePWM_DisCharge();
+        //DCC_EnablePWM_Charge();
+        startphase_finish = 3U;
+        //GPIO_writePin(PW_EN, 1U);
     }
 
 //別でPWM6をLowにする必要あり？
@@ -1133,55 +598,13 @@ void all_reset(void)  //完全リセット用（現在未使用）
         }
 }
 
-/****************************************************************************************************/
-/*! @fn         DCC_EpsReleaseStartPhase
-    @brief      同期起動で選択相の出力停止ラッチを解除する。保護・停止条件を優先する。
-    @param[in]  lu16_dab DABの添字（0～2）。
-    @par        Refer
-                - epsSyncStartup、epsActiveMask、dabPwmBaseList
-    @par        Modify
-                - start_flag
-    @return     trueは解除完了。falseは対象外、停止中、またはトリップ要因あり。
-*****************************************************************************************************/
-bool DCC_EpsReleaseStartPhase(uint16_t lu16_dab)
-{
-    if (lu16_dab >= 3U || !epsSyncStartup
-        || (epsActiveMask != 0U && (epsActiveMask & (1U << lu16_dab)) == 0U)
-        || Dcc_EpsStopRequested())
-    {
-        start_flag = 0U;
-        return false;
-    }
-    /* 4つのPWMすべてで保護要因を確認してから解除を開始する。 */
-    for (uint16_t lu16_leg = 0U; lu16_leg < 4U; ++lu16_leg)
-    {
-        const uint32_t lu32_base = dabPwmBaseList[4U * lu16_dab + lu16_leg];
-        if ((EPWM_getOneShotTripZoneFlagStatus(lu32_base)
-             & (EPWM_TZ_OST_FLAG_DCAEVT1 | EPWM_TZ_OST_FLAG_DCBEVT1)) != 0U)
-        {
-            start_flag = 0U;
-            return false;
-        }
-    }
-    for (uint16_t lu16_leg = 0U; lu16_leg < 4U; ++lu16_leg)
-    {
-        if (Dcc_EpsStopRequested())
-        {
-            start_flag = 0U;
-            return false;
-        }
-        EPWM_clearTripZoneFlag(dabPwmBaseList[4U * lu16_dab + lu16_leg], EPWM_TZ_FLAG_OST);
-    }
-    return true;
-}
-
 void DAB_startphase_Release(uint16_t dab_num)
 {
     if(dab_num == 0U){
         EPWM_clearTripZoneFlag(EPWM1_BASE,  EPWM_TZ_FLAG_OST);
         EPWM_clearTripZoneFlag(EPWM2_BASE,  EPWM_TZ_FLAG_OST);
         EPWM_clearTripZoneFlag(EPWM3_BASE,  EPWM_TZ_FLAG_OST);
-        EPWM_clearTripZoneFlag(EPWM4_BASE,  EPWM_TZ_FLAG_OST);
+        EPWM_clearTripZoneFlag(EPWM4_BASE,  EPWM_TZ_FLAG_OST);        
     }
     else if(dab_num == 1U){
         EPWM_clearTripZoneFlag(EPWM5_BASE,  EPWM_TZ_FLAG_OST);
@@ -1276,7 +699,7 @@ void phaseshift_test(void)
         dabtotalPhase[11] = dabManualPhase[11] + pri_sec_Phase_DAB3[1] + leg34Phase_DAB3[1] + pri_sec_Phase_ALL[1] + leg34Phase_ALL[1] + 240.0F;      //PWM17(DAB3leg4) = マニュアル値 + 2次 + レグ4 + 三相2次 + 三相レグ4 + 240度
         
         if(Change_flag == 0U){  //位相シフトを更新して箱に入れる
-            uint16_t Change_flag2;
+
             for(n = 0U; n < 12U; n++)
             {
                 //if(dabtotalPhase[n] != dabPrevPhase[n])
@@ -1298,15 +721,14 @@ void phaseshift_test(void)
                     dabtotalCounter[n]   = phase_counter_calc(limited);
                     dabPrevPhase[n]      = limited;               /* 実際に適用した位相 */
                     dabLastInputPhase[n] = dabtotalPhase[n];
-                    Change_flag = 2U;
+                    Change_flag = 1U;
 
                 //dabtotalCounter[n] = phase_counter_calc(dabtotalPhase[n]);
                 //EPWM_setPhaseShift(dabPwmBaseList[n], dabtotalCounter[n]);   //書き込みのタイミングを考慮しないならここでレジスタにセットする。反映タイミングング は同時
                 //dabPrevPhase[n] = dabtotalPhase[n];
                 }
+                //Change_flag = 1U;
             }
-            Change_flag = Change_flag2;
-            Change_flag2 = 0U;
         }
     }
     else if(debug_flag == 2U){       //シフト量リセット
@@ -1332,7 +754,7 @@ void phaseshift_test(void)
             //dabPrevPhase[t] = 0U;
             dabPrevPhase[t] = (t < 4U) ? 0.0F : ((t < 8U) ? 120.0F : 240.0F);
             dabLastInputPhase[t] = dabPrevPhase[t];
-            dabtotalPhase[t] = dabPrevPhase[t];
+            dabtotalPhase[t] = 0U;
             //dabtotalCounter[t] = 0U;
             dabtotalCounter[t] = reset_shift_value;
         }
@@ -1439,12 +861,6 @@ void DCC_ISRPhaseShift(void)
 {
     uint16_t m;
 
-    /* LUT運転・起動同期中は専用の一括反映を使い、従来の手動位相カウントは書き込まない。 */
-    if (epsActiveMask != 0U || epsStartupSyncs != 0U)
-    {
-        Dcc_EpsApplyPhase();
-        return;
-    }
     if((debug_flag == 1U || sps_flag == 1U) && (Change_flag == 1U)){
 
         for(m = 0U; m < 12U; m++)

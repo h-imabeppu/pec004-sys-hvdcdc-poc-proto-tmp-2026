@@ -471,22 +471,7 @@ void AD_get();
 void phaseshift_test();
 extern void DCC_ISRPhaseShift(void);
 extern void DAB_startphase_Release(uint16_t dab_num);
-extern volatile uint16_t startphase_finish;
-/*****************************************************************************************************
- * 放電起動時の運転相確定、PWM同期、出力許可判定
-*****************************************************************************************************/
-bool DCC_PrepareDischargeStart(void);
-uint16_t DCC_DischargeEpsMask(void);
-bool DCC_DischargeUsesStartupSync(void);
-bool DCC_DischargeStartComplete(void);
-bool DCC_EpsTakeStartupReady(void);
-bool DCC_EpsReleaseStartPhase(uint16_t lu16_dab);
-/*****************************************************************************************************
- * LUT計測値、相別SPS指令、PWM反映用データの受け渡し
-*****************************************************************************************************/
-void DCC_EpsRecordSample(bool valid);
-void DCC_EpsSubmitSps(uint16_t dab, float32_t angle);
-void DCC_EpsPreparePhase(void);
+extern uint16_t startphase_finish;
 extern void all_reset(void);
 void set_pri_sec_Phase_ALL(float32_t ps);
 void set_pri_sec_Phase_DAB1(float32_t ps);
