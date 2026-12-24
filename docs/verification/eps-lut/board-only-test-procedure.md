@@ -8,7 +8,7 @@ DAB1単機とDAB3単機で、CCSから電池電圧と放電出力電力に相当
 
 ## 2. CCS用の試験ビルドを準備する
 
-**基板単体評価と通電評価の切替は、`ptEnable` の定義の有無だけで行う。** [`INT_myADCA_1_ISR()`](../../../main.c#L393) からLUTへの受け渡しは両モードで共通とし、割り込み周期・鮮度判定・保護処理は変更しない。
+**基板単体評価と通電評価の切替は、`ptEnable` の定義の有無だけで行う。** [`INT_myADCA_1_ISR()`](../../../hvdcdc_pocProto/main.c) からLUTへの受け渡しは両モードで共通とし、割り込み周期・鮮度判定・保護処理は変更しない。
 
 | 用途 | 設定 | LUTが参照する値 |
 | --- | --- | --- |
@@ -16,12 +16,12 @@ DAB1単機とDAB3単機で、CCSから電池電圧と放電出力電力に相当
 | 通電評価・リリース | `//#define ptEnable` | ADCで取得し、物理値に変換した実測値を使用する。 |
 
 1. 試験用出力を `BOARD_TEST_ONLY` などで識別し、リリース用イメージと分けて保管する。
-2. [main.c](../../../main.c#L67) で `//#define ptEnable` を `#define ptEnable` にする。**他のソース編集は不要。** `D_DCC_EPS_SLEW_ENABLE` は既定の `0` のままとする。
+2. [main.c](../../../hvdcdc_pocProto/main.c#L67) で `//#define ptEnable` を `#define ptEnable` にする。**他のソース編集は不要。** `D_DCC_EPS_SLEW_ENABLE` は既定の `0` のままとする。
 3. CCSで試験用イメージをビルドして基板単体にロードする。`DTM_init()` が完了してメインループに入るまで実行し、PWMを停止した状態でCCS Expressionsに次節の変数を登録する。初期化前に入力すると値が初期値で上書きされる。
 
 ## 3. 入力と期待値
 
-`measureInfo[].physicalValue` が実際に参照される物理値。`adDischgInVolt` 等は `AD_get()` が更新する表示用のコピーなので、入力には使わない。添字は [DataManagement.h](../../../MID/DTM/DataManagement.h#L12) に基づく。
+`measureInfo[].physicalValue` が実際に参照される物理値。`adDischgInVolt` 等は `AD_get()` が更新する表示用のコピーなので、入力には使わない。添字は [DataManagement.h](../../../hvdcdc_pocProto/MID/DTM/DataManagement.h#L12) に基づく。
 
 | CCS Expressionsで設定する項目 | 内容 |
 | --- | --- |
@@ -95,6 +95,7 @@ DAB1単機とDAB3単機で、CCSから電池電圧と放電出力電力に相当
 
 ## 5. 通電評価向けのリリース確認
 
+- [ ] LUT単機の10ケースとは別に、LUT無効・マイコン再起動後の初回位相反映を `v0.3.1-DIS` と比較し、U-04の再発がないことを確認した。
 - [ ] 基板試験を `start_flag = 0` で終了し、PWMの停止を確認した。試験結果に**基板単体・模擬入力**であることと、使用ビルドを記録した。
 - [ ] `main.c` を `//#define ptEnable` に戻した。CCSのビルド設定・コンパイラ引数にも `ptEnable` の定義がない。LUTへの受け渡しは両モード共通のため、`#endif` の位置や割り込み処理を変更しない。
 - [ ] 模擬値の埋め込みや治具専用の設定変更がリリース用ソースに入っていない。
